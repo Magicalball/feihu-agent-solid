@@ -1,0 +1,13 @@
+---
+description: "Solid 状态管理与响应式规则"
+alwaysApply: true
+---
+
+- 所有可变状态必须使用 createSignal 或 createStore
+- 避免将不相关状态聚合到同一 signal,禁止大对象聚合多语义状态
+- 禁止模仿 React 的 useState/useEffect 心智模型
+- Signal: 通过 setter 函数更新 (setCount(c => c + 1))
+- Store: 使用路径更新 (setUser('profile', 'age', 30))
+- 流式追加数据使用 <For> + produce() 模式
+- 禁止在流式场景中 setList([...list(), newItem])
+- 派生状态强制使用 createMemo，禁止手动 effect 同步

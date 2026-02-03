@@ -1,0 +1,11 @@
+---
+description: "组件与目录结构规范"
+alwaysApply: true
+---
+
+- 组件只负责 UI 表达，不承担业务决策或数据拼装
+- 条件用 <Show fallback={}>，列表用 <For>/<Index>，禁止 {cond && <C/>}
+- JSX 内最多一层计算，复杂逻辑用 createMemo 提取
+- props 只传必要的响应式值，禁止透传整个 store
+- 组件函数仅执行一次，状态提升用 props 而非内部 signal
+- 复杂逻辑下沉到 /workflows 或 /services

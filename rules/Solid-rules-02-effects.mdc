@@ -1,0 +1,14 @@
+---
+description: "副作用与异步逻辑规范"
+alwaysApply: true
+---
+
+- createEffect 仅用于：DOM 操作、外部系统同步、日志/分析
+- 派生状态必须使用 createMemo，不得用 effect 手动同步
+- 禁止在 effect 中直接触发核心业务请求,核心业务请求必须由用户操作触发
+- 所有异步行为必须由显式事件触发（click / submit / command）
+- workflow 执行逻辑必须封装为纯函数或 service
+- effect 内最多一层 if，超过需拆分为多个 effect
+- 使用 on() 精确控制依赖，而非在 effect 内过滤
+- effect 中订阅外部资源必须返回清理函数
+- 使用 onCleanup() 而非手动 try/finally

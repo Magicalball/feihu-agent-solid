@@ -1,0 +1,11 @@
+---
+description: "样式、动画与 UI 行为规范（现代化 UI 取向）" 
+alwaysApply: true
+---
+
+- UI 对齐现代产品审美（黑白灰主色、克制渐变、即时反馈）
+- 样式：Tailwind + CSS Variables 定义设计 tokens（颜色/间距/圆角/阴影）
+- 动画由状态变化触发（idle → running → done/error），禁止业务无关的动效
+- 允许淡入淡出/位移/scale，优先用 <Transition> 包裹，复杂场景用 solid-motion
+- 交互必须"快、轻、可预期"，关闭动画不影响功能
+- 允许 solid-motion，但禁止时间轴编舞
