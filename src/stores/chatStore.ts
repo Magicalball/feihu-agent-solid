@@ -2,11 +2,30 @@ import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { Message } from '../types/message';
 
+// 上下文最大消息数限制
+const MAX_CONTEXT_LENGTH = 50;
+
 // 消息列表状态
 export const [messages, setMessages] = createStore<Message[]>([]);
 
 // 当前是否正在发送消息
 export const [isSending, setIsSending] = createSignal(false);
+
+// 上下文是否已截断
+export const [isContextTruncated, setIsContextTruncated] = createSignal(false);
+
+/**
+ * 检查并截断上下文（保留最近的消息）
+ */
+const truncateContextIfNeeded = () => {
+  if (messages.length > MAX_CONTEXT_LENGTH) {
+    const excess = messages.length - MAX_CONTEXT_LENGTH;
+    setMessages(produce((draft) => {
+      draft.splice(0, excess);
+    }));
+    setIsContextTruncated(true);
+  }
+};
 
 // 添加用户消息
 export const addUserMessage = (content: string) => {
@@ -19,6 +38,8 @@ export const addUserMessage = (content: string) => {
   setMessages(produce((draft) => {
     draft.push(newMessage);
   }));
+  // 检查是否需要截断
+  truncateContextIfNeeded();
   return newMessage.id;
 };
 
@@ -42,6 +63,8 @@ export const addOrUpdateAssistantMessage = (content: string, isStreaming = false
     setMessages(produce((draft) => {
       draft.push(newMessage);
     }));
+    // 检查是否需要截断
+    truncateContextIfNeeded();
   }
 };
 
@@ -56,5 +79,6 @@ export const finishStreamingMessage = () => {
 // 清空消息
 export const clearMessages = () => {
   setMessages([]);
+  setIsContextTruncated(false);
 };
 

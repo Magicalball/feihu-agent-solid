@@ -87,7 +87,7 @@ const ToastItem: Component<{ toast: Toast }> = (props) => {
 const ToastContainer: Component = () => {
   return (
     <div class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
-      <For each={toasts()}>
+      <For each={toasts}>
         {(toast) => (
           <div class="pointer-events-auto">
             <ToastItem toast={toast} />

@@ -10,27 +10,39 @@ export const uploadedFiles = uploadedFilesList;
 
 // 添加文件（通过 URL）
 export const addFileByUrl = (url: string, type?: DocumentType) => {
-  // 如果没有提供类型，尝试从 URL 推断
-  const fileType = type || getDocumentTypeFromExtension(url);
+  // 如果没有提供类型，尝试从 URL 推断（返回 'document' 或 'image'）
+  const fileType: DocumentType = type || getDocumentTypeFromExtension(url);
   
   const newFile: FileInput = {
     type: fileType,
     transfer_method: 'remote_url',
     remote_url: url,
+    display_name: url,
   };
-  // 使用函数式更新，符合 Solid 的响应式模式
-  setUploadedFilesList(prev => [...prev, newFile]);
+  // 产品约定：仅保留最新的一个文件（上传一次覆盖一次）
+  setUploadedFilesList([newFile]);
 };
 
 // 添加文件（通过本地文件 ID）
-export const addFileById = (fileId: string, type: DocumentType) => {
+export const addFileById = (fileId: string, type: DocumentType, displayName?: string) => {
   const newFile: FileInput = {
     type,
     transfer_method: 'local_file',
     upload_file_id: fileId,
+    display_name: displayName,
   };
-  // 使用函数式更新
-  setUploadedFilesList(prev => [...prev, newFile]);
+  // 产品约定：仅保留最新的一个文件（上传一次覆盖一次）
+  setUploadedFilesList([newFile]);
+};
+
+// 设置文件列表（用于发送失败时恢复等场景）
+export const setUploadedFiles = (files: FileInput[]) => {
+  setUploadedFilesList(files);
+};
+
+// 删除指定索引的文件
+export const removeFileAt = (index: number) => {
+  setUploadedFilesList(prev => prev.filter((_, i) => i !== index));
 };
 
 // 清空文件列表

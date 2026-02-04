@@ -2,6 +2,8 @@ import type { Component } from 'solid-js';
 import { createMemo, Show } from 'solid-js';
 import type { Message } from '../types/message';
 import MarkdownRenderer from './MarkdownRenderer';
+import AgentAvatar from './icons/AgentAvatar';
+import { showToast } from '../stores/toastStore';
 
 interface MessageItemProps {
   message: Message;
@@ -13,9 +15,10 @@ const MessageItem: Component<MessageItemProps> = (props) => {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(props.message.content);
-      // TODO: 可以添加复制成功的提示
+      showToast('已复制到剪贴板', 'success', 2000);
     } catch (error) {
       console.error('复制失败:', error);
+      showToast('复制失败', 'error', 2000);
     }
   };
 
@@ -25,27 +28,15 @@ const MessageItem: Component<MessageItemProps> = (props) => {
     >
       {/* 头像 */}
       <div
-        class={`w-10 h-10 md:w-11 md:h-11 rounded-(--radius-full) flex items-center justify-center shrink-0 ${
+        class={`w-10 h-10 md:w-11 md:h-11 rounded-(--radius-full) flex items-center justify-center shrink-0 overflow-hidden ${
           isUser() 
             ? 'bg-[rgb(var(--color-primary))]' 
-            : 'bg-[rgb(var(--color-accent))]'
+            : ''
         }`}
       >
         <Show
           when={isUser()}
-          fallback={
-            <svg
-              class="w-4 h-4 md:w-5 md:h-5 text-white"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path
-                fill-rule="evenodd"
-                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z"
-                clip-rule="evenodd"
-              />
-            </svg>
-          }
+          fallback={<AgentAvatar class="w-10 h-10 md:w-11 md:h-11" />}
         >
           <svg
             class="w-4 h-4 md:w-5 md:h-5 text-white"
@@ -116,4 +107,3 @@ const MessageItem: Component<MessageItemProps> = (props) => {
 };
 
 export default MessageItem;
-

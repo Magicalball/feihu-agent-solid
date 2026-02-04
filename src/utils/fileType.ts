@@ -1,65 +1,28 @@
 import type { DocumentType } from '../types/workflow';
 
-// 根据文件扩展名推断文档类型
+// 根据文件扩展名推断文件大类（文档返回 'document'，图片返回 'image'）
 export const getDocumentTypeFromExtension = (filename: string): DocumentType => {
-  const ext = filename.split('.').pop()?.toUpperCase();
+  const ext = filename.split('.').pop()?.toLowerCase();
   
-  switch (ext) {
-    case 'TXT':
-      return 'TXT';
-    case 'MD':
-    case 'MARKDOWN':
-      return 'MD';
-    case 'PDF':
-      return 'PDF';
-    case 'HTML':
-    case 'HTM':
-      return 'HTML';
-    case 'XLSX':
-      return 'XLSX';
-    case 'XLS':
-      return 'XLS';
-    case 'DOCX':
-      return 'DOCX';
-    case 'CSV':
-      return 'CSV';
-    case 'EML':
-      return 'EML';
-    case 'MSG':
-      return 'MSG';
-    case 'PPTX':
-      return 'PPTX';
-    case 'PPT':
-      return 'PPT';
-    case 'XML':
-      return 'XML';
-    case 'EPUB':
-      return 'EPUB';
-    default:
-      // 默认返回 TXT，实际应该根据文件内容或 MIME 类型判断
-      return 'TXT';
+  // 图片类型
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext || '')) {
+    return 'image';
   }
-};
-
-// 根据 MIME 类型推断文档类型
-export const getDocumentTypeFromMime = (mimeType: string): DocumentType => {
-  const mimeMap: Record<string, DocumentType> = {
-    'text/plain': 'TXT',
-    'text/markdown': 'MD',
-    'application/pdf': 'PDF',
-    'text/html': 'HTML',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'XLSX',
-    'application/vnd.ms-excel': 'XLS',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
-    'text/csv': 'CSV',
-    'message/rfc822': 'EML',
-    'application/vnd.ms-outlook': 'MSG',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PPTX',
-    'application/vnd.ms-powerpoint': 'PPT',
-    'application/xml': 'XML',
-    'application/epub+zip': 'EPUB',
-  };
   
-  return mimeMap[mimeType] || 'TXT';
+  // 其他都视为文档类型
+  return 'document';
+}
+
+// 根据 MIME 类型推断文件大类（文档返回 'document'，图片返回 'image'）
+export const getDocumentTypeFromMime = (mimeType: string): DocumentType | null => {
+  if (!mimeType) return null;
+  
+  // 图片类型
+  if (mimeType.startsWith('image/')) {
+    return 'image';
+  }
+  
+  // 其他都视为文档类型
+  return 'document';
 };
 

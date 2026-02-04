@@ -2,7 +2,6 @@ import type { Component } from 'solid-js';
 import { onMount, Show } from 'solid-js';
 import { currentPage } from './stores/appStore';
 import WelcomeScreen from './components/WelcomeScreen';
-import AgentSelector from './components/AgentSelector';
 import ChatScreen from './components/ChatScreen';
 import ToastContainer from './components/Toast';
 import { fetchParameters } from './services/parameterService';
@@ -16,7 +15,7 @@ const App: Component = () => {
     // 初始化用户 ID
     getOrCreateUserId();
     
-    // 获取应用参数配置（不阻塞页面，失败时仅提示）
+    // 获取应用参数配置
     setIsConfigLoading(true);
     try {
       const config = await fetchParameters();

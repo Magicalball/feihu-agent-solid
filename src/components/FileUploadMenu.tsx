@@ -1,13 +1,10 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, createMemo, createEffect, onCleanup } from 'solid-js';
 import { uploadFile, isValidUrl } from '../services/fileService';
-import { addFileById, addFileByUrl } from '../stores/fileStore';
-import { 
-  getDocumentUploadLimit, 
-  getDocumentTransferMethods 
-} from '../stores/appConfigStore';
-import { uploadedFiles } from '../stores/fileStore';
+import { addFileById, addFileByUrl, uploadedFiles } from '../stores/fileStore';
+import { getDocumentTransferMethods } from '../stores/appConfigStore';
 import { showToast } from '../stores/toastStore';
+import { getDocumentTypeFromExtension } from '../utils/fileType';
 
 interface FileUploadMenuProps {
   onFileAdded?: () => void;
@@ -38,17 +35,15 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
     };
 
     // 使用 setTimeout 确保事件在下一个事件循环中注册，避免立即触发
-    setTimeout(() => {
+    const timeoutId = setTimeout(() => {
       document.addEventListener('mousedown', handleClickOutside);
     }, 0);
 
     onCleanup(() => {
+      clearTimeout(timeoutId);
       document.removeEventListener('mousedown', handleClickOutside);
     });
   });
-  
-  // 获取上传限制
-  const uploadLimit = createMemo(() => getDocumentUploadLimit());
   
   // 获取支持的传输方式
   const transferMethods = createMemo(() => getDocumentTransferMethods());
@@ -59,33 +54,17 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
   // 检查是否支持 URL 上传
   const supportsRemoteUrl = createMemo(() => transferMethods().includes('remote_url'));
   
-  // 检查是否达到上传限制
-  const isUploadLimitReached = createMemo(() => {
-    const files = uploadedFiles();
-    return files.length >= uploadLimit();
-  });
-
   const handleLocalUpload = async () => {
-    if (isUploadLimitReached()) {
-      showToast(`最多只能上传 ${uploadLimit()} 个文件`, 'warning', 3000);
-      return;
-    }
-    
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.txt,.md,.pdf,.html,.xlsx,.xls,.docx,.csv,.eml,.msg,.pptx,.ppt,.xml,.epub';
     input.onchange = async (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
-        if (isUploadLimitReached()) {
-          showToast(`最多只能上传 ${uploadLimit()} 个文件`, 'warning', 3000);
-          return;
-        }
-        
         setIsUploading(true);
         try {
           const { fileId, type } = await uploadFile(file);
-          addFileById(fileId, type);
+          addFileById(fileId, type, file.name);
           props.onFileAdded?.();
           setIsOpen(false);
           showToast('文件上传成功', 'success', 2000);
@@ -102,11 +81,6 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
   };
 
   const handleUrlUpload = () => {
-    if (isUploadLimitReached()) {
-      showToast(`最多只能上传 ${uploadLimit()} 个文件`, 'warning', 3000);
-      return;
-    }
-    
     const url = urlInput().trim();
     if (!url) {
       showToast('请输入有效的 URL', 'warning', 3000);
@@ -116,11 +90,19 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
       showToast('URL 格式不正确', 'error', 3000);
       return;
     }
+    
+    // 客户端前置检查：根据 URL 扩展名判断是否为图片类型（仅提示，最终由服务端验证）
+    const fileType = getDocumentTypeFromExtension(url);
+    if (fileType === 'image') {
+      showToast('仅支持上传文档类型文件，不支持图片类型', 'error', 4000);
+      return;
+    }
+    
     addFileByUrl(url);
     setUrlInput('');
     props.onFileAdded?.();
     setIsOpen(false);
-    showToast('文件 URL 添加成功', 'success', 2000);
+    showToast('文件上传成功', 'success', 2000);
   };
 
   return (
@@ -128,7 +110,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
       <button
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen())}
-        class="w-11 h-11 flex items-center justify-center 
+        class="w-12 h-12 flex items-center justify-center 
                rounded-full
                border border-white/30 bg-white/50 backdrop-blur-md
                hover:bg-white/80 hover:border-white/50
@@ -177,7 +159,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                      disabled:opacity-50 disabled:cursor-not-allowed 
                      disabled:hover:bg-transparent disabled:hover:scale-100 
                      disabled:active:bg-transparent disabled:active:scale-100"
-              disabled={isUploading() || isUploadLimitReached()}
+              disabled={isUploading()}
             >
               <svg
                 class="w-4 h-4 mr-2 text-[rgb(var(--color-text-secondary))]"
@@ -221,7 +203,6 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                     handleUrlUpload();
                   }
                 }}
-                disabled={isUploadLimitReached()}
               />
               <button
                 onClick={handleUrlUpload}
@@ -239,7 +220,6 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                        disabled:hover:shadow-sm 
                        disabled:active:bg-[rgb(var(--color-text-tertiary))] 
                        disabled:active:scale-100"
-                disabled={isUploadLimitReached()}
               >
                 通过 URL 上传
               </button>

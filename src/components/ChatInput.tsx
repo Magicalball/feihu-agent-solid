@@ -1,27 +1,37 @@
 import type { Component } from 'solid-js';
-import { createSignal, createEffect, createMemo } from 'solid-js';
+import { createSignal, createEffect, createMemo, For, Show, on } from 'solid-js';
 import FileUploadMenu from './FileUploadMenu';
-import { runWorkflowStreaming } from '../services/workflowService';
+import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
 import { addUserMessage, isSending, setIsSending } from '../stores/chatStore';
 import { selectedAgent } from '../stores/agentStore';
-import { uploadedFiles, clearFiles } from '../stores/fileStore';
-import { getTextInputVariable, getFileVariableName, getFileUploadConfig } from '../stores/appConfigStore';
+import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles } from '../stores/fileStore';
+import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
 import { showToast } from '../stores/toastStore';
+
+// 最大输入字数限制
+const MAX_INPUT_LENGTH = 2000;
 
 const ChatInput: Component = () => {
   const [input, setInput] = createSignal('');
   const [textareaRef, setTextareaRef] = createSignal<HTMLTextAreaElement>();
 
-  // 自动调整输入框高度 - 使用 createEffect
-  createEffect(() => {
+  // 计算剩余字数
+  const remainingChars = createMemo(() => MAX_INPUT_LENGTH - input().length);
+  const isOverLimit = createMemo(() => remainingChars() < 0);
+
+  // 自动调整输入框高度 - 使用 on() 精确控制依赖
+  // 当内容超过最大高度时启用滚动
+  createEffect(on(input, () => {
     const textarea = textareaRef();
-    const content = input();
     if (textarea) {
       textarea.style.height = 'auto';
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+      const newHeight = Math.min(textarea.scrollHeight, 200);
+      textarea.style.height = `${newHeight}px`;
+      // 当内容超过最大高度时启用滚动
+      textarea.style.overflowY = textarea.scrollHeight > 200 ? 'auto' : 'hidden';
     }
-  });
+  }));
 
   // 获取文本输入变量名（从配置中获取）
   const textInputVariable = createMemo(() => getTextInputVariable() || 'query');
@@ -29,9 +39,27 @@ const ChatInput: Component = () => {
   // 获取文件变量名（从配置中获取）
   const fileVariableName = createMemo(() => getFileVariableName() || 'files');
 
+  const getFileChipText = (file: { transfer_method: string; display_name?: string; remote_url?: string; upload_file_id?: string }) => {
+    // 优先使用 display_name（本地文件名 / URL）
+    if (file.display_name && file.display_name.trim().length > 0) return file.display_name;
+    if (file.transfer_method === 'remote_url') return file.remote_url || '远程文件';
+    return file.upload_file_id || '本地文件';
+  };
+
+  const handleInputChange = (value: string) => {
+    // 限制最大输入字数
+    if (value.length <= MAX_INPUT_LENGTH) {
+      setInput(value);
+    } else {
+      // 超出限制时截断并提示
+      setInput(value.slice(0, MAX_INPUT_LENGTH));
+      showToast(`输入已达到最大字数限制（${MAX_INPUT_LENGTH}字）`, 'warning', 2000);
+    }
+  };
+
   const handleSend = async () => {
     const content = input().trim();
-    if (!content || isSending()) return;
+    if (!content || isSending() || isOverLimit()) return;
 
     const agent = selectedAgent();
     if (!agent) return;
@@ -39,42 +67,37 @@ const ChatInput: Component = () => {
     setIsSending(true);
     addUserMessage(content);
     setInput('');
-    clearFiles();
+    const filesSnapshot = [...uploadedFiles()];
 
     try {
-      // 根据配置动态构建 inputs
-      const inputs: Record<string, any> = {};
-      
-      // 添加文本输入（使用配置中的 variable）
-      const textVar = textInputVariable();
-      inputs[textVar] = content;
-
-      // 如果有上传的文件，添加到 inputs 中作为文件变量的值
-      const files = uploadedFiles();
-      if (files.length > 0) {
-        const fileVar = fileVariableName();
-        // 根据 API 文档，文件列表应该作为 inputs 中某个变量的值
-        // 格式：inputs[variableName] = [FileInput, ...]
-        inputs[fileVar] = files.map(file => ({
-          type: file.type,
-          transfer_method: file.transfer_method,
-          ...(file.transfer_method === 'local_file' && { upload_file_id: file.upload_file_id }),
-          ...(file.transfer_method === 'remote_url' && { remote_url: file.remote_url }),
-        }));
-      }
+      // 使用 service 层构建 inputs（业务数据拼装逻辑下沉）
+      const inputs = buildWorkflowInputs(
+        content,
+        textInputVariable(),
+        filesSnapshot,
+        fileVariableName()
+      );
 
       // 使用统一的用户 ID
       const userId = getOrCreateUserId();
 
-      await runWorkflowStreaming({
+      const workflowPromise = runWorkflowStreaming({
         inputs,
         user: userId,
         response_mode: 'streaming',
       });
+      
+      // 发送开始后清空文件展示；若发送失败，会在 catch 中恢复
+      clearFiles();
+      
+      await workflowPromise;
     } catch (error) {
       console.error('发送失败:', error);
-      const errorMessage = error instanceof Error ? error.message : '发送失败，请重试';
-      showToast(errorMessage, 'error', 4000);
+      showToast('发送失败', 'error', 4000);
+      // 恢复文件列表，方便用户重试（只恢复本次发送前的快照）
+      if (filesSnapshot.length > 0) {
+        setUploadedFiles(filesSnapshot);
+      }
     } finally {
       setIsSending(false);
     }
@@ -90,70 +113,135 @@ const ChatInput: Component = () => {
   return (
     <div class="fixed bottom-0 left-0 right-0 glass-sm
                 border-t border-white/20">
-      <div class="max-w-4xl mx-auto flex items-end gap-3 md:gap-4 p-4 md:p-5">
-        <FileUploadMenu />
-        <div class="flex-1 relative">
-          <textarea
-            ref={setTextareaRef}
-            value={input()}
-            onInput={(e) => {
-              setInput(e.currentTarget.value);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="输入您的问题..."
-            class="w-full px-4 py-3 pr-12 
-                   border border-white/30 
-                   rounded-2xl
-                   bg-white/80 backdrop-blur-md
-                   text-[rgb(var(--color-text-primary))] 
-                   placeholder:text-[rgb(var(--color-text-tertiary))]
-                   resize-none overflow-hidden
-                   text-base
-                   shadow-sm
-                   focus:outline-none focus:ring-2 focus:ring-black/10 
-                   focus:border-white/50
-                   transition-all duration-150 ease"
-            style={{
-              'min-height': '48px',
-              'max-height': '200px',
-            }}
-            rows="1"
-          />
-        </div>
-        <button
-          onClick={handleSend}
-          disabled={!input().trim() || isSending()}
-          class="w-11 h-11 flex items-center justify-center 
-                 rounded-full
-                 bg-[rgb(var(--color-primary))] text-white 
-                 shadow-sm
-                 hover:bg-[rgb(var(--color-primary-hover))] hover:shadow-md
-                 active:bg-[rgb(var(--color-primary))] active:scale-[0.95]
-                 transition-all duration-150 ease
-                 cursor-pointer
-                 focus:outline-none focus:ring-2 focus:ring-black/20 focus:ring-offset-2
-                 shrink-0
-                 disabled:bg-[rgb(var(--color-text-tertiary))] 
-                 disabled:cursor-not-allowed 
-                 disabled:hover:bg-[rgb(var(--color-text-tertiary))] 
-                 disabled:hover:shadow-sm 
-                 disabled:active:bg-[rgb(var(--color-text-tertiary))] 
-                 disabled:active:scale-100"
-        >
-          <svg
-            class="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M14 5l7 7m0 0l-7 7m7-7H3"
+      <div class="max-w-4xl mx-auto p-4 md:p-5">
+        {/* 上传文件展示：输入框上方的小卡片 */}
+        <Show when={uploadedFiles().length > 0}>
+          <div class="flex flex-wrap gap-2 mb-3">
+            <For each={uploadedFiles()}>
+              {(file, index) => (
+                <div
+                  class="group relative inline-flex items-center max-w-full
+                         bg-white/60 backdrop-blur-sm
+                         border border-white/30
+                         rounded-xl
+                         px-3 py-2 pr-9
+                         shadow-sm
+                         text-sm text-[rgb(var(--color-text-primary))]"
+                >
+                  <span class="truncate max-w-[260px] md:max-w-[420px]">
+                    {getFileChipText(file)}
+                  </span>
+                  <span class="ml-2 text-xs text-[rgb(var(--color-text-tertiary))] shrink-0">
+                    {file.type}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="删除文件"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      removeFileAt(index());
+                    }}
+                    class="absolute right-2 top-1/2 -translate-y-1/2
+                           w-5 h-5 rounded-full
+                           flex items-center justify-center
+                           text-[rgb(var(--color-text-secondary))]
+                           bg-white/70 border border-white/30
+                           opacity-0 group-hover:opacity-100
+                           hover:bg-white/90
+                           transition-all duration-150 ease
+                           focus:outline-none focus:ring-2 focus:ring-black/10"
+                  >
+                    <svg
+                      class="w-3.5 h-3.5"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M6 18L18 6M6 6l12 12"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <div class="flex items-center gap-3 md:gap-4">
+          <FileUploadMenu />
+          <div class="flex-1 relative">
+            <textarea
+              ref={setTextareaRef}
+              value={input()}
+              onInput={(e) => handleInputChange(e.currentTarget.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="输入您的问题..."
+              maxLength={MAX_INPUT_LENGTH}
+              class={`w-full px-4 py-3 pr-12 
+                     border rounded-2xl
+                     bg-white/80 backdrop-blur-md
+                     text-[rgb(var(--color-text-primary))] 
+                     placeholder:text-[rgb(var(--color-text-tertiary))]
+                     resize-none
+                     text-base
+                     shadow-sm
+                     focus:outline-none focus:ring-2 focus:ring-black/10 
+                     focus:border-white/50
+                     transition-all duration-150 ease
+                     ${isOverLimit() ? 'border-red-400' : 'border-white/30'}`}
+              style={{
+                'min-height': '48px',
+                'max-height': '200px',
+              }}
+              rows="1"
             />
-          </svg>
-        </button>
+            {/* 字数统计 - 仅在接近限制时显示 */}
+            <Show when={input().length > MAX_INPUT_LENGTH * 0.8}>
+              <div class={`absolute bottom-1 right-3 text-xs ${isOverLimit() ? 'text-red-500' : 'text-[rgb(var(--color-text-tertiary))]'}`}>
+                {input().length}/{MAX_INPUT_LENGTH}
+              </div>
+            </Show>
+          </div>
+          <button
+            onClick={handleSend}
+            disabled={!input().trim() || isSending()}
+            class="w-12 h-12 flex items-center justify-center 
+                   rounded-full
+                   bg-[rgb(var(--color-primary))] text-white 
+                   shadow-sm
+                   hover:bg-[rgb(var(--color-primary-hover))] hover:shadow-md
+                   active:bg-[rgb(var(--color-primary))] active:scale-[0.95]
+                   transition-all duration-150 ease
+                   cursor-pointer
+                   focus:outline-none focus:ring-2 focus:ring-black/20 focus:ring-offset-2
+                   shrink-0
+                   disabled:bg-[rgb(var(--color-text-tertiary))] 
+                   disabled:cursor-not-allowed 
+                   disabled:hover:bg-[rgb(var(--color-text-tertiary))] 
+                   disabled:hover:shadow-sm 
+                   disabled:active:bg-[rgb(var(--color-text-tertiary))] 
+                   disabled:active:scale-100"
+          >
+            <svg
+              class="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M14 5l7 7m0 0l-7 7m7-7H3"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

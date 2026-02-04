@@ -1,12 +1,78 @@
 import type { Component } from 'solid-js';
-import { For } from 'solid-js';
-import { messages } from '../stores/chatStore';
+import { For, Show, createSignal, createEffect, onCleanup, createMemo, on } from 'solid-js';
+import { messages, isContextTruncated } from '../stores/chatStore';
 import MessageItem from './MessageItem';
 
 const MessageList: Component = () => {
+  let containerRef: HTMLDivElement | undefined;
+  const [userScrolledUp, setUserScrolledUp] = createSignal(false);
+
+  // 检查最后一条消息是否正在流式输出
+  const isStreaming = createMemo(() => {
+    const lastMsg = messages[messages.length - 1];
+    return lastMsg?.isStreaming ?? false;
+  });
+
+  // 滚动到底部
+  const scrollToBottom = () => {
+    if (containerRef) {
+      containerRef.scrollTo({
+        top: containerRef.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  // 监听用户滚动 - 判断是否手动向上滚动
+  const handleScroll = () => {
+    if (!containerRef) return;
+    const { scrollTop, scrollHeight, clientHeight } = containerRef;
+    // 如果距离底部超过 100px，认为用户主动向上滚动
+    const isAtBottom = scrollHeight - scrollTop - clientHeight < 100;
+    
+    if (!isAtBottom && isStreaming()) {
+      setUserScrolledUp(true);
+    }
+    // 如果用户滚动回底部，重置状态
+    if (isAtBottom) {
+      setUserScrolledUp(false);
+    }
+  };
+
+  // 流式输出时自动滚动到底部（仅在用户未打断时）
+  createEffect(on(
+    () => messages[messages.length - 1]?.content,
+    () => {
+      if (isStreaming() && !userScrolledUp()) {
+        scrollToBottom();
+      }
+    }
+  ));
+
+  // 新消息添加时重置滚动状态并滚动到底部
+  createEffect(on(
+    () => messages.length,
+    (len, prevLen) => {
+      if (len > (prevLen ?? 0)) {
+        setUserScrolledUp(false);
+        scrollToBottom();
+      }
+    }
+  ));
+
   return (
-    <div class="flex-1 overflow-y-auto px-4 md:px-6 py-6 md:py-8 pb-32 md:pb-40">
+    <div 
+      ref={containerRef}
+      onScroll={handleScroll}
+      class="flex-1 overflow-y-auto px-4 md:px-6 py-6 md:py-8 pb-32 md:pb-40"
+    >
       <div class="max-w-4xl mx-auto">
+        {/* 上下文截断提示 */}
+        <Show when={isContextTruncated()}>
+          <div class="text-center text-sm text-[rgb(var(--color-text-tertiary))] mb-4 py-2 bg-[rgb(var(--color-bg-tertiary))] rounded-lg">
+            上下文已截断，仅显示最近 50 条消息
+          </div>
+        </Show>
         <For each={messages}>
           {(message) => <MessageItem message={message} />}
         </For>

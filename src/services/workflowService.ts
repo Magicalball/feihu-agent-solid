@@ -4,9 +4,39 @@ import type {
   WorkflowEventData, 
   WorkflowFinishedEvent, 
   NodeFinishedEvent,
-  WorkflowRunResult 
+  WorkflowRunResult,
+  FileInput
 } from '../types/workflow';
 import { addOrUpdateAssistantMessage, finishStreamingMessage, messages } from '../stores/chatStore';
+
+/**
+ * 构建 workflow 请求的 inputs 对象
+ * 将业务数据拼装逻辑从组件下沉到 service 层
+ */
+export const buildWorkflowInputs = (
+  content: string,
+  textVariable: string,
+  files: FileInput[],
+  fileVariable: string | null
+): Record<string, any> => {
+  const inputs: Record<string, any> = {};
+  inputs[textVariable] = content;
+
+  // 如果有上传的文件，添加到 inputs 中作为文件变量的值（对象格式，不是数组）
+  // 根据官方 API 文档：文件变量必须是对象格式
+  // 字段顺序：transfer_method → upload_file_id/url → type
+  if (files.length > 0 && fileVariable) {
+    const first = files[0];
+    inputs[fileVariable] = {
+      transfer_method: first.transfer_method,
+      ...(first.transfer_method === 'local_file' && { upload_file_id: first.upload_file_id }),
+      ...(first.transfer_method === 'remote_url' && { url: first.remote_url }),
+      type: first.type,
+    };
+  }
+
+  return inputs;
+};
 
 /**
  * 从 workflow outputs 中提取文本结果

@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createStore, produce } from 'solid-js/store';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -9,7 +9,7 @@ export interface Toast {
   duration?: number;
 }
 
-const [toasts, setToasts] = createSignal<Toast[]>([]);
+const [toasts, setToasts] = createStore<Toast[]>([]);
 
 /**
  * 显示 Toast 提示
@@ -18,7 +18,9 @@ export const showToast = (message: string, type: ToastType = 'info', duration: n
   const id = `${Date.now()}-${Math.random()}`;
   const toast: Toast = { id, message, type, duration };
   
-  setToasts(prev => [...prev, toast]);
+  setToasts(produce((draft) => {
+    draft.push(toast);
+  }));
   
   // 自动移除
   if (duration > 0) {
@@ -34,7 +36,12 @@ export const showToast = (message: string, type: ToastType = 'info', duration: n
  * 移除 Toast
  */
 export const removeToast = (id: string) => {
-  setToasts(prev => prev.filter(t => t.id !== id));
+  const index = toasts.findIndex(t => t.id === id);
+  if (index !== -1) {
+    setToasts(produce((draft) => {
+      draft.splice(index, 1);
+    }));
+  }
 };
 
 /**
@@ -45,4 +52,3 @@ export const clearToasts = () => {
 };
 
 export { toasts };
-
