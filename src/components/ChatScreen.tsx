@@ -3,8 +3,16 @@ import { createSignal, onMount, Show, createMemo, For } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
-import { getCurrentMessages } from '../stores/chatStore';
-import { agents, selectAgent, selectedAgent } from '../stores/agentStore';
+import HistoryConfirmModal from './HistoryConfirmModal';
+import { getCurrentMessages, showHistoryConfirm } from '../stores/chatStore';
+import { 
+  agents, 
+  selectAgent, 
+  selectedAgent,
+  confirmRestoreHistory,
+  confirmDeleteHistory,
+  closeHistoryConfirm
+} from '../stores/agentStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
@@ -125,6 +133,14 @@ const ChatScreen: Component = () => {
       
       {/* 输入栏 - 始终占位，内部元素淡入 */}
       <ChatInput isVisible={isInputVisible()} />
+      
+      {/* 历史消息确认弹窗 */}
+      <HistoryConfirmModal
+        isOpen={showHistoryConfirm()}
+        onRestore={confirmRestoreHistory}
+        onDecline={confirmDeleteHistory}
+        onClose={closeHistoryConfirm}
+      />
     </div>
   );
 };

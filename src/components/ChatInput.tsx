@@ -2,7 +2,8 @@ import type { Component } from 'solid-js';
 import { createSignal, createEffect, createMemo, For, Show, on } from 'solid-js';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
-import { addUserMessage, isSending, setIsSending } from '../stores/chatStore';
+import { syncChatSession } from '../services/chatService';
+import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId } from '../stores/chatStore';
 import { selectedAgent } from '../stores/agentStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
@@ -16,9 +17,9 @@ interface ChatInputProps {
 
 const ChatInput: Component<ChatInputProps> = (props) => {
   // 淡入动画样式
-  const fadeInClass = () => props.isVisible 
+  const fadeInClass = createMemo(() => props.isVisible 
     ? 'opacity-100' 
-    : 'opacity-0';
+    : 'opacity-0');
   const [input, setInput] = createSignal('');
   const [textareaRef, setTextareaRef] = createSignal<HTMLTextAreaElement>();
 
@@ -93,6 +94,17 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       clearFiles();
       
       await workflowPromise;
+      
+      // 响应成功后，同步会话到服务端持久化
+      const agentId = currentAgentId();
+      if (agentId) {
+        const messages = getCurrentMessages();
+        // 异步上传，不阻塞用户操作
+        syncChatSession(agentId, messages).catch((err) => {
+          console.warn('会话云端同步失败:', err);
+          // 同步失败不影响用户体验，仅记录日志
+        });
+      }
     } catch (error) {
       console.error('发送失败:', error);
       showToast('发送失败', 'error', 4000);
