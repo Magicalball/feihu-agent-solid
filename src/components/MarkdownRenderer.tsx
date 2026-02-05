@@ -18,11 +18,11 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
 
     // 代码块
     html = html.replace(/```([\s\S]*?)```/g, (match, code) => {
-      return `<pre class="bg-[rgb(var(--color-bg-tertiary))] p-4 rounded-[var(--radius-md)] overflow-x-auto my-2"><code>${code.trim()}</code></pre>`;
+      return `<pre class="bg-[rgb(var(--color-bg-tertiary))] p-4 rounded-md overflow-x-auto my-2"><code>${code.trim()}</code></pre>`;
     });
 
     // 行内代码
-    html = html.replace(/`([^`]+)`/g, '<code class="bg-[rgb(var(--color-bg-tertiary))] px-1.5 py-0.5 rounded-[var(--radius-sm)] text-sm">$1</code>');
+    html = html.replace(/`([^`]+)`/g, '<code class="bg-[rgb(var(--color-bg-tertiary))] px-1.5 py-0.5 rounded-sm text-sm">$1</code>');
 
     // 粗体
     html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>');

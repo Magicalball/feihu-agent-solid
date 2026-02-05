@@ -17,7 +17,7 @@ export const getOrCreateUserId = (): string => {
 };
 
 /**
- * 清除用户 ID（用于测试或登出）
+ * 清除用户 ID
  */
 export const clearUserId = (): void => {
   localStorage.removeItem(USER_ID_KEY);
