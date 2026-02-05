@@ -4,9 +4,8 @@ interface AgentAvatarProps {
   class?: string;
 }
 
-/**
+/*
  * Agent 头像图标组件
- * 从 MessageItem 中提取，符合 Rules-03 组件规范
  */
 const AgentAvatar: Component<AgentAvatarProps> = (props) => {
   return (
@@ -22,10 +21,9 @@ const AgentAvatar: Component<AgentAvatarProps> = (props) => {
           <stop offset="100%" stop-color="#6b7280" />
         </linearGradient>
       </defs>
-      
+
       <rect width="200" height="200" rx="20" fill="url(#grad2)" />
-      
-      {/* 网格背景 */}
+
       <g stroke="rgba(255,255,255,0.1)" stroke-width="2">
         <line x1="40" y1="0" x2="40" y2="200" />
         <line x1="80" y1="0" x2="80" y2="200" />
@@ -36,19 +34,16 @@ const AgentAvatar: Component<AgentAvatarProps> = (props) => {
         <line x1="0" y1="120" x2="200" y2="120" />
         <line x1="0" y1="160" x2="200" y2="160" />
       </g>
-      
-      {/* 中心节点 */}
+
       <circle cx="100" cy="100" r="35" fill="white" opacity="0.2" />
       <circle cx="100" cy="100" r="20" fill="white" opacity="0.4" />
       <circle cx="100" cy="100" r="8" fill="white" />
-      
-      {/* 辐射连线 */}
+
       <line x1="100" y1="100" x2="40" y2="40" stroke="white" stroke-width="2" opacity="0.6" />
       <line x1="100" y1="100" x2="160" y2="40" stroke="white" stroke-width="2" opacity="0.6" />
       <line x1="100" y1="100" x2="160" y2="160" stroke="white" stroke-width="2" opacity="0.6" />
       <line x1="100" y1="100" x2="40" y2="160" stroke="white" stroke-width="2" opacity="0.6" />
-      
-      {/* 激活点 */}
+
       <circle cx="40" cy="40" r="6" fill="white" />
       <circle cx="160" cy="40" r="6" fill="white" />
       <circle cx="160" cy="160" r="6" fill="white" />

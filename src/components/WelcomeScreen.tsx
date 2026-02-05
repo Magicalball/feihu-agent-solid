@@ -10,7 +10,6 @@ const WelcomeScreen: Component = () => {
 
   const handleStart = () => {
     setIsButtonExpanding(true);
-    // 延迟切换状态，让按钮先开始放大动画
     setTimeout(() => {
       showAgentSelector();
     }, 300);
@@ -19,11 +18,9 @@ const WelcomeScreen: Component = () => {
   const isAgentSelectPage = createMemo(() => currentPage() === 'agent-select');
 
   onMount(() => {
-    // 页面加载后，先显示标题
     setTimeout(() => {
       setIsTitleVisible(true);
     }, 100);
-    // 标题显示后，再显示按钮
     setTimeout(() => {
       setIsButtonVisible(true);
     }, 600);
@@ -31,10 +28,10 @@ const WelcomeScreen: Component = () => {
 
   return (
     <div class="flex flex-col items-center justify-center min-h-screen px-4 py-8 gap-8 md:gap-12">
-      {/* Logo 和 FlowHive 文字 - 在标题上方 */}
+      {/* Logo 和 FaeHive 文字 - 在标题上方 */}
       <div class="flex items-center gap-3">
         <img src="/logo.png" alt="Logo" class="w-12 h-12 md:w-14 md:h-14" />
-        <span class="text-2xl md:text-3xl font-semibold text-[rgb(var(--color-text-primary))]">FlowHive</span>
+        <span class="text-2xl md:text-3xl font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
       </div>
 
       {/* 标题 - 带淡入效果 */}

@@ -1,6 +1,6 @@
 // 用户 ID 管理服务
 
-const USER_ID_KEY = 'agent_user_id';
+import { USER_ID_KEY } from '../constants';
 
 /**
  * 获取或创建用户 ID

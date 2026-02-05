@@ -9,11 +9,10 @@ const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
   const [isAgentModalOpen, setIsAgentModalOpen] = createSignal(false);
 
-  // 检查是否有消息
+  // 检查消息是否存在
   const hasMessages = createMemo(() => messages.length > 0);
 
   onMount(() => {
-    // 延迟显示输入框，实现从按钮到输入框的动画
     setTimeout(() => {
       setIsInputVisible(true);
     }, 100);
@@ -43,7 +42,7 @@ const ChatScreen: Component = () => {
                  focus:outline-none focus:ring-2 focus:ring-black/10 focus:ring-offset-2 rounded-lg p-1 -m-1"
         >
           <img src="/logo.png" alt="Logo" class="w-8 h-8" />
-          <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))]">FlowHive</span>
+          <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
         </button>
       </div>
 
@@ -55,7 +54,7 @@ const ChatScreen: Component = () => {
                focus:outline-none focus:ring-2 focus:ring-black/10 focus:ring-offset-2 rounded-lg p-1 -m-1"
       >
         <img src="/logo.png" alt="Logo" class="w-8 h-8" />
-        <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))]">FlowHive</span>
+        <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
       </button>
 
       {/* Agent 选择弹窗 */}
@@ -135,13 +134,8 @@ const ChatScreen: Component = () => {
         <MessageList />
       </Show>
       
-      <div
-        class={`transition-all duration-(--transition-base) ${
-          isInputVisible() ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-        }`}
-      >
-        <ChatInput />
-      </div>
+      {/* 输入栏 - 始终占位，内部元素淡入 */}
+      <ChatInput isVisible={isInputVisible()} />
     </div>
   );
 };

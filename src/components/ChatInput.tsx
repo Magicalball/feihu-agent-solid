@@ -8,11 +8,17 @@ import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles } from '../st
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
 import { showToast } from '../stores/toastStore';
+import { MAX_INPUT_LENGTH } from '../constants';
 
-// 最大输入字数限制
-const MAX_INPUT_LENGTH = 2000;
+interface ChatInputProps {
+  isVisible?: boolean;
+}
 
-const ChatInput: Component = () => {
+const ChatInput: Component<ChatInputProps> = (props) => {
+  // 淡入动画样式
+  const fadeInClass = () => props.isVisible 
+    ? 'opacity-100' 
+    : 'opacity-0';
   const [input, setInput] = createSignal('');
   const [textareaRef, setTextareaRef] = createSignal<HTMLTextAreaElement>();
 
@@ -20,23 +26,21 @@ const ChatInput: Component = () => {
   const remainingChars = createMemo(() => MAX_INPUT_LENGTH - input().length);
   const isOverLimit = createMemo(() => remainingChars() < 0);
 
-  // 自动调整输入框高度 - 使用 on() 精确控制依赖
-  // 当内容超过最大高度时启用滚动
+  // 自动调整输入框高度,当内容超过最大高度时启用滚动
   createEffect(on(input, () => {
     const textarea = textareaRef();
     if (textarea) {
       textarea.style.height = 'auto';
       const newHeight = Math.min(textarea.scrollHeight, 200);
       textarea.style.height = `${newHeight}px`;
-      // 当内容超过最大高度时启用滚动
       textarea.style.overflowY = textarea.scrollHeight > 200 ? 'auto' : 'hidden';
     }
   }));
 
-  // 获取文本输入变量名（从配置中获取）
+  // 获取文本输入变量名
   const textInputVariable = createMemo(() => getTextInputVariable() || 'query');
   
-  // 获取文件变量名（从配置中获取）
+  // 获取文件变量名
   const fileVariableName = createMemo(() => getFileVariableName() || 'files');
 
   const getFileChipText = (file: { transfer_method: string; display_name?: string; remote_url?: string; upload_file_id?: string }) => {
@@ -47,11 +51,9 @@ const ChatInput: Component = () => {
   };
 
   const handleInputChange = (value: string) => {
-    // 限制最大输入字数
     if (value.length <= MAX_INPUT_LENGTH) {
       setInput(value);
     } else {
-      // 超出限制时截断并提示
       setInput(value.slice(0, MAX_INPUT_LENGTH));
       showToast(`输入已达到最大字数限制（${MAX_INPUT_LENGTH}字）`, 'warning', 2000);
     }
@@ -172,7 +174,7 @@ const ChatInput: Component = () => {
           </div>
         </Show>
 
-        <div class="flex items-center gap-3 md:gap-4">
+        <div class={`flex items-center gap-3 md:gap-4 transition-opacity duration-300 ease-out ${fadeInClass()}`}>
           <FileUploadMenu />
           <div class="flex-1 relative">
             <textarea

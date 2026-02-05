@@ -1,6 +1,7 @@
-import { API_BASE_URL, getAuthHeaders } from './config';
+import { API_BASE_URL } from './config';
 import { getOrCreateUserId } from './userService';
-import type { DocumentType } from '../types/workflow';
+import { isImageExtension, getFileTypeByExtension } from '../constants';
+import type { FileType } from '../constants';
 
 type UploadFileResponseLike = {
   id?: unknown;
@@ -32,7 +33,7 @@ function extractUploadedFileId(result: UploadFileResponseLike): string | null {
 }
 
 // 上传文件
-export const uploadFile = async (file: File): Promise<{ fileId: string; type: DocumentType }> => {
+export const uploadFile = async (file: File): Promise<{ fileId: string; type: FileType }> => {
   const formData = new FormData();
   formData.append('file', file);
   
@@ -40,12 +41,10 @@ export const uploadFile = async (file: File): Promise<{ fileId: string; type: Do
   const userId = getOrCreateUserId();
   formData.append('user', userId);
 
+  // Authorization 头由后端代理添加，前端不再需要
+  // multipart/form-data 不需要手动设置 Content-Type，浏览器会自动设置
   const response = await fetch(`${API_BASE_URL}/files/upload`, {
     method: 'POST',
-    headers: {
-      'Authorization': getAuthHeaders().Authorization,
-      // 注意：multipart/form-data 不需要手动设置 Content-Type，浏览器会自动设置
-    },
     body: formData,
   });
 
@@ -61,22 +60,16 @@ export const uploadFile = async (file: File): Promise<{ fileId: string; type: Do
     throw new Error(`文件上传成功但未返回文件ID（期望字段：id）。响应：${JSON.stringify(result)}`);
   }
   
-  // 根据服务端返回的文件类型判断是否为文档类型
-  // 检查 extension 或 mime_type 字段，判断是否为图片类型
+  // 根据服务端返回的扩展名判断文件类型
   const extension = result.extension as string | undefined;
-  const mimeType = result.mime_type as string | undefined;
   
-  // 判断是否为图片类型（不允许上传）
-  const isImageType = 
-    (extension && ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(extension.toLowerCase())) ||
-    (mimeType && mimeType.startsWith('image/'));
-  
-  if (isImageType) {
+  // 判断是否为图片类型（当前项目不支持图片上传）
+  if (extension && isImageExtension(extension)) {
     throw new Error('仅支持上传文档类型文件，不支持图片类型');
   }
   
-  // 文档类型统一返回 'document'
-  const type: DocumentType = 'document';
+  // 根据扩展名获取文件类型，默认为 document
+  const type: FileType = extension ? getFileTypeByExtension(file.name) : 'document';
   
   return { fileId, type };
 };

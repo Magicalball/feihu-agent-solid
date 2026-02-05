@@ -1,7 +1,6 @@
 // Workflow API 相关类型定义
 
-// 文件类型：文档统一使用 'document'，图片使用 'image'，具体后缀由服务端处理
-export type DocumentType = 'document' | 'image';
+import type { FileType } from '../constants';
 
 export type TransferMethod = 'remote_url' | 'local_file';
 
@@ -10,7 +9,7 @@ export type ResponseMode = 'streaming' | 'blocking';
 export type WorkflowStatus = 'running' | 'succeeded' | 'failed' | 'stopped';
 
 export interface FileInput {
-  type: DocumentType; // 使用具体文档类型
+  type: FileType; // 文件类型：document | image | audio | video | custom
   transfer_method: TransferMethod;
   upload_file_id?: string; // 仅当 transfer_method 为 'local_file' 时
   remote_url?: string; // 当 transfer_method 为 'remote_url' 时使用

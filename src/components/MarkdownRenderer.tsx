@@ -5,8 +5,7 @@ interface MarkdownRendererProps {
   content: string;
 }
 
-// 简单的 Markdown 渲染器（基础实现）
-// 如果需要更完整的支持，可以集成 marked 或 markdown-it
+// Markdown 渲染器
 const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
   const renderMarkdown = createMemo(() => {
     let html = props.content;

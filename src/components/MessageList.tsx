@@ -2,6 +2,7 @@ import type { Component } from 'solid-js';
 import { For, Show, createSignal, createEffect, onCleanup, createMemo, on } from 'solid-js';
 import { messages, isContextTruncated } from '../stores/chatStore';
 import MessageItem from './MessageItem';
+import { MAX_CONTEXT_LENGTH } from '../constants/limits';
 
 const MessageList: Component = () => {
   let containerRef: HTMLDivElement | undefined;
@@ -23,13 +24,13 @@ const MessageList: Component = () => {
     }
   };
 
-  // 监听用户滚动 - 判断是否手动向上滚动
+  // 监听用户滚动
   const handleScroll = () => {
     if (!containerRef) return;
     const { scrollTop, scrollHeight, clientHeight } = containerRef;
-    // 如果距离底部超过 100px，认为用户主动向上滚动
+
     const isAtBottom = scrollHeight - scrollTop - clientHeight < 100;
-    
+
     if (!isAtBottom && isStreaming()) {
       setUserScrolledUp(true);
     }
@@ -39,7 +40,7 @@ const MessageList: Component = () => {
     }
   };
 
-  // 流式输出时自动滚动到底部（仅在用户未打断时）
+  // 流式输出时自动滚动到底部
   createEffect(on(
     () => messages[messages.length - 1]?.content,
     () => {
@@ -67,10 +68,9 @@ const MessageList: Component = () => {
       class="flex-1 overflow-y-auto px-4 md:px-6 py-6 md:py-8 pb-32 md:pb-40"
     >
       <div class="max-w-4xl mx-auto">
-        {/* 上下文截断提示 */}
         <Show when={isContextTruncated()}>
           <div class="text-center text-sm text-[rgb(var(--color-text-tertiary))] mb-4 py-2 bg-[rgb(var(--color-bg-tertiary))] rounded-lg">
-            上下文已截断，仅显示最近 50 条消息
+            上下文已达到上限，仅显示最近{MAX_CONTEXT_LENGTH}条消息
           </div>
         </Show>
         <For each={messages}>

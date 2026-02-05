@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
-import type { FileInput, DocumentType } from '../types/workflow';
-import { getDocumentTypeFromExtension } from '../utils/fileType';
+import type { FileInput } from '../types/workflow';
+import { getFileTypeByExtension } from '../constants';
+import type { FileType } from '../constants';
 
 // 当前上传的文件列表（使用数组 signal）
 const [uploadedFilesList, setUploadedFilesList] = createSignal<FileInput[]>([]);
@@ -9,9 +10,9 @@ const [uploadedFilesList, setUploadedFilesList] = createSignal<FileInput[]>([]);
 export const uploadedFiles = uploadedFilesList;
 
 // 添加文件（通过 URL）
-export const addFileByUrl = (url: string, type?: DocumentType) => {
-  // 如果没有提供类型，尝试从 URL 推断（返回 'document' 或 'image'）
-  const fileType: DocumentType = type || getDocumentTypeFromExtension(url);
+export const addFileByUrl = (url: string, type?: FileType) => {
+  // 如果没有提供类型，尝试从 URL 推断
+  const fileType: FileType = type || getFileTypeByExtension(url);
   
   const newFile: FileInput = {
     type: fileType,
@@ -24,7 +25,7 @@ export const addFileByUrl = (url: string, type?: DocumentType) => {
 };
 
 // 添加文件（通过本地文件 ID）
-export const addFileById = (fileId: string, type: DocumentType, displayName?: string) => {
+export const addFileById = (fileId: string, type: FileType, displayName?: string) => {
   const newFile: FileInput = {
     type,
     transfer_method: 'local_file',

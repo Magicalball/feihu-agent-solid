@@ -1,9 +1,7 @@
 import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { Message } from '../types/message';
-
-// 上下文最大消息数限制
-const MAX_CONTEXT_LENGTH = 50;
+import { MAX_CONTEXT_LENGTH } from '../constants';
 
 // 消息列表状态
 export const [messages, setMessages] = createStore<Message[]>([]);

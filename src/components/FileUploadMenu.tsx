@@ -1,10 +1,10 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, createMemo, createEffect, onCleanup } from 'solid-js';
 import { uploadFile, isValidUrl } from '../services/fileService';
-import { addFileById, addFileByUrl, uploadedFiles } from '../stores/fileStore';
+import { addFileById, addFileByUrl } from '../stores/fileStore';
 import { getDocumentTransferMethods } from '../stores/appConfigStore';
 import { showToast } from '../stores/toastStore';
-import { getDocumentTypeFromExtension } from '../utils/fileType';
+import { getFileTypeByExtension } from '../constants';
 
 interface FileUploadMenuProps {
   onFileAdded?: () => void;
@@ -18,7 +18,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
   let buttonRef: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
 
-  // 点击外部关闭下拉框 - 使用 createEffect 处理 DOM 事件
+  // 点击外部关闭下拉框
   createEffect(() => {
     if (!isOpen()) return;
     
@@ -44,16 +44,14 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
       document.removeEventListener('mousedown', handleClickOutside);
     });
   });
-  
+
   // 获取支持的传输方式
   const transferMethods = createMemo(() => getDocumentTransferMethods());
-  
-  // 检查是否支持本地文件上传
+
   const supportsLocalFile = createMemo(() => transferMethods().includes('local_file'));
-  
-  // 检查是否支持 URL 上传
+
   const supportsRemoteUrl = createMemo(() => transferMethods().includes('remote_url'));
-  
+
   const handleLocalUpload = async () => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -90,14 +88,14 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
       showToast('URL 格式不正确', 'error', 3000);
       return;
     }
-    
+
     // 客户端前置检查：根据 URL 扩展名判断是否为图片类型（仅提示，最终由服务端验证）
-    const fileType = getDocumentTypeFromExtension(url);
+    const fileType = getFileTypeByExtension(url);
     if (fileType === 'image') {
       showToast('仅支持上传文档类型文件，不支持图片类型', 'error', 4000);
       return;
     }
-    
+
     addFileByUrl(url);
     setUrlInput('');
     props.onFileAdded?.();

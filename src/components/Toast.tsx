@@ -7,7 +7,6 @@ const ToastItem: Component<{ toast: Toast }> = (props) => {
   const [isVisible, setIsVisible] = createSignal(false);
 
   onMount(() => {
-    // 延迟显示，实现淡入动画
     setTimeout(() => setIsVisible(true), 10);
   });
 

@@ -9,7 +9,6 @@ const AgentSelector: Component = () => {
   const handleAgentClick = (agentId: string) => {
     selectAgent(agentId);
     setIsExiting(true);
-    // 延迟切换页面，等待淡出动画
     setTimeout(() => {
       showChat();
     }, 300);
