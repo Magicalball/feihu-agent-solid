@@ -5,6 +5,12 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [devtools(), solidPlugin(), tailwindcss()],
+  optimizeDeps: {
+    esbuildOptions: {
+      jsx: 'automatic',
+      jsxImportSource: 'solid-js',
+    },
+  },
   server: {
     port: 3000,
   },

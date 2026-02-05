@@ -2,7 +2,7 @@ import type { Component } from 'solid-js';
 import { createMemo, Show } from 'solid-js';
 import type { Message } from '../types/message';
 import MarkdownRenderer from './MarkdownRenderer';
-import AgentAvatar from './icons/AgentAvatar';
+import { FaSolidRobot } from 'solid-icons/fa';
 import { showToast } from '../stores/toastStore';
 
 interface MessageItemProps {
@@ -36,7 +36,7 @@ const MessageItem: Component<MessageItemProps> = (props) => {
       >
         <Show
           when={isUser()}
-          fallback={<AgentAvatar class="w-10 h-10 md:w-11 md:h-11" />}
+          fallback={<FaSolidRobot class="w-6 h-6 md:w-7 md:h-7 text-[rgb(var(--color-primary))]" />}
         >
           <svg
             class="w-4 h-4 md:w-5 md:h-5 text-white"

@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createSignal, For } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { agents, selectAgent } from '../stores/agentStore';
 import { showChat } from '../stores/appStore';
 
@@ -51,19 +52,7 @@ const AgentSelector: Component = () => {
                 <div class="flex items-start gap-4 md:gap-5">
                   <div class="w-12 h-12 md:w-14 md:h-14 bg-white/50 backdrop-blur-sm rounded-xl 
                              flex items-center justify-center shrink-0 border border-white/20">
-                    <svg
-                      class="w-6 h-6 md:w-7 md:h-7 text-[rgb(var(--color-text-secondary))]"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
+                    <Dynamic component={agent.icon} class="w-6 h-6 md:w-7 md:h-7 text-[rgb(var(--color-text-secondary))]" />
                   </div>
                   <div class="flex-1 min-w-0">
                     <h3 class="text-lg md:text-xl font-semibold text-[rgb(var(--color-text-primary))] mb-1.5 md:mb-2">

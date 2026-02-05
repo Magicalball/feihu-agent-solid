@@ -1,6 +1,7 @@
 // Agent 配置
 
 import type { Agent } from '../types/agent';
+import { FiFolder, FiFileText } from 'solid-icons/fi';
 
 /**
  * 预定义的 Agent 列表
@@ -8,14 +9,20 @@ import type { Agent } from '../types/agent';
  * - id: 唯一标识
  * - title: 显示名称
  * - description: 描述信息
- * - icon: 图标名称（对应 AgentAvatar 组件支持的图标）
+ * - icon: 图标组件 (来自 solid-icons)
  */
 export const agents: Agent[] = [
   {
     id: 'doc-review',
-    title: '文档评审 Agent',
-    description: '智能文档评审助手，支持多种文档格式的评审和分析',
-    icon: 'document',
+    title: '文档评审Agent',
+    description: '需求文档评审助手，支持多种文档格式的评审和分析',
+    icon: FiFolder,
   },
+  {
+    id: 'redoc-advice',
+    title: '文档修复Agent',
+    description: '根据规则库为不符合要求的需求文档提供修复建议',
+    icon: FiFileText,
+  }
 ];
 
