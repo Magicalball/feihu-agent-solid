@@ -109,7 +109,8 @@ export const getWorkflowRunResult = async (
 // 执行 Workflow（流式模式）
 export const runWorkflowStreaming = async (
   request: WorkflowRunRequest,
-  onEvent?: (event: WorkflowEventData) => void
+  onEvent?: (event: WorkflowEventData) => void,
+  abortSignal?: AbortSignal
 ): Promise<void> => {
   const apiUrl = getAgentApiUrl();
   const response = await fetch(`${apiUrl}/workflows/run`, {
@@ -119,6 +120,7 @@ export const runWorkflowStreaming = async (
       ...request,
       response_mode: 'streaming',
     }),
+    signal: abortSignal,
   });
 
   if (!response.ok) {
@@ -136,6 +138,12 @@ export const runWorkflowStreaming = async (
 
   try {
     while (true) {
+      // 检查是否已取消
+      if (abortSignal?.aborted) {
+        await reader.cancel();
+        break;
+      }
+
       const { done, value } = await reader.read();
       
       if (done) {
@@ -236,8 +244,14 @@ export const runWorkflowStreaming = async (
       }
     }
   } catch (error) {
+    // 如果是取消操作，不需要抛出错误
+    if (abortSignal?.aborted) {
+      return;
+    }
     finishStreamingMessage();
     throw error;
+  } finally {
+    reader.releaseLock();
   }
 };
 

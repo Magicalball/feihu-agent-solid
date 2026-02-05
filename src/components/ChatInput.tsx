@@ -90,7 +90,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
         response_mode: 'streaming',
       });
       
-      // 发送开始后清空文件展示；若发送失败，会在 catch 中恢复
+      // 发送开始后清空文件展示
       clearFiles();
       
       await workflowPromise;
@@ -99,10 +99,8 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       const agentId = currentAgentId();
       if (agentId) {
         const messages = getCurrentMessages();
-        // 异步上传，不阻塞用户操作
         syncChatSession(agentId, messages).catch((err) => {
           console.warn('会话云端同步失败:', err);
-          // 同步失败不影响用户体验，仅记录日志
         });
       }
     } catch (error) {
