@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
-import { For, Show, createSignal, createEffect, onCleanup, createMemo, on } from 'solid-js';
-import { messages, isContextTruncated } from '../stores/chatStore';
+import { For, Show, createSignal, createEffect, createMemo, on } from 'solid-js';
+import { getCurrentMessages, isContextTruncated } from '../stores/chatStore';
 import MessageItem from './MessageItem';
 import { MAX_CONTEXT_LENGTH } from '../constants/limits';
 
@@ -8,9 +8,13 @@ const MessageList: Component = () => {
   let containerRef: HTMLDivElement | undefined;
   const [userScrolledUp, setUserScrolledUp] = createSignal(false);
 
+  // 获取当前 Agent 的消息列表（响应式）
+  const currentMessages = createMemo(() => getCurrentMessages());
+
   // 检查最后一条消息是否正在流式输出
   const isStreaming = createMemo(() => {
-    const lastMsg = messages[messages.length - 1];
+    const msgs = currentMessages();
+    const lastMsg = msgs[msgs.length - 1];
     return lastMsg?.isStreaming ?? false;
   });
 
@@ -42,7 +46,10 @@ const MessageList: Component = () => {
 
   // 流式输出时自动滚动到底部
   createEffect(on(
-    () => messages[messages.length - 1]?.content,
+    () => {
+      const msgs = currentMessages();
+      return msgs[msgs.length - 1]?.content;
+    },
     () => {
       if (isStreaming() && !userScrolledUp()) {
         scrollToBottom();
@@ -52,7 +59,7 @@ const MessageList: Component = () => {
 
   // 新消息添加时重置滚动状态并滚动到底部
   createEffect(on(
-    () => messages.length,
+    () => currentMessages().length,
     (len, prevLen) => {
       if (len > (prevLen ?? 0)) {
         setUserScrolledUp(false);
@@ -73,7 +80,7 @@ const MessageList: Component = () => {
             上下文已达到上限，仅显示最近{MAX_CONTEXT_LENGTH}条消息
           </div>
         </Show>
-        <For each={messages}>
+        <For each={currentMessages()}>
           {(message) => <MessageItem message={message} />}
         </For>
       </div>

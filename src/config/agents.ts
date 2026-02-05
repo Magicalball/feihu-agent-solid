@@ -10,6 +10,7 @@ import { FiFolder, FiFileText } from 'solid-icons/fi';
  * - title: 显示名称
  * - description: 描述信息
  * - icon: 图标组件 (来自 solid-icons)
+ * - apiPath: 后端 API 路径
  */
 export const agents: Agent[] = [
   {
@@ -17,12 +18,14 @@ export const agents: Agent[] = [
     title: '文档评审Agent',
     description: '需求文档评审助手，支持多种文档格式的评审和分析',
     icon: FiFolder,
+    apiPath: '/agents/doc-review',
   },
   {
     id: 'redoc-advice',
     title: '文档修复Agent',
     description: '根据规则库为不符合要求的需求文档提供修复建议',
     icon: FiFileText,
+    apiPath: '/agents/redoc-advice',
   }
 ];
 

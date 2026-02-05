@@ -3,15 +3,15 @@ import { createSignal, onMount, Show, createMemo, For } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
-import { messages } from '../stores/chatStore';
+import { getCurrentMessages } from '../stores/chatStore';
 import { agents, selectAgent, selectedAgent } from '../stores/agentStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
   const [isAgentModalOpen, setIsAgentModalOpen] = createSignal(false);
 
-  // 检查消息是否存在
-  const hasMessages = createMemo(() => messages.length > 0);
+  // 检查消息是否存在（响应式）
+  const hasMessages = createMemo(() => getCurrentMessages().length > 0);
 
   onMount(() => {
     setTimeout(() => {

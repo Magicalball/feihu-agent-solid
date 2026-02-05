@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders } from './config';
+import { getAgentApiUrl, getAuthHeaders } from './config';
 import type { 
   WorkflowRunRequest, 
   WorkflowEventData, 
@@ -7,7 +7,7 @@ import type {
   WorkflowRunResult,
   FileInput
 } from '../types/workflow';
-import { addOrUpdateAssistantMessage, finishStreamingMessage, messages } from '../stores/chatStore';
+import { addOrUpdateAssistantMessage, finishStreamingMessage, getCurrentMessages } from '../stores/chatStore';
 
 /**
  * 构建 workflow 请求的 inputs 对象
@@ -89,8 +89,9 @@ function extractResultFromOutputs(outputs: Record<string, any>): string | null {
 export const getWorkflowRunResult = async (
   workflowRunId: string
 ): Promise<WorkflowRunResult> => {
+  const apiUrl = getAgentApiUrl();
   const response = await fetch(
-    `${API_BASE_URL}/workflows/run/${workflowRunId}`,
+    `${apiUrl}/workflows/run/${workflowRunId}`,
     {
       method: 'GET',
       headers: getAuthHeaders(),
@@ -110,7 +111,8 @@ export const runWorkflowStreaming = async (
   request: WorkflowRunRequest,
   onEvent?: (event: WorkflowEventData) => void
 ): Promise<void> => {
-  const response = await fetch(`${API_BASE_URL}/workflows/run`, {
+  const apiUrl = getAgentApiUrl();
+  const response = await fetch(`${apiUrl}/workflows/run`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({
@@ -186,7 +188,8 @@ export const runWorkflowStreaming = async (
                 const outputs = finishedData.data.outputs;
                 
                 // 检查是否已经有流式消息（说明收到了 text_chunk）
-                const lastMessage = messages[messages.length - 1];
+                const currentMessages = getCurrentMessages();
+                const lastMessage = currentMessages[currentMessages.length - 1];
                 const hasStreamingContent = lastMessage && 
                                           lastMessage.role === 'assistant' && 
                                           lastMessage.content.trim().length > 0;
@@ -242,7 +245,8 @@ export const runWorkflowStreaming = async (
 export const runWorkflowBlocking = async (
   request: WorkflowRunRequest
 ): Promise<any> => {
-  const response = await fetch(`${API_BASE_URL}/workflows/run`, {
+  const apiUrl = getAgentApiUrl();
+  const response = await fetch(`${apiUrl}/workflows/run`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({
