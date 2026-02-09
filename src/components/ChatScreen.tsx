@@ -43,15 +43,15 @@ const ChatScreen: Component = () => {
   return (
     <div class="flex flex-col h-screen bg-[rgb(var(--color-bg-secondary))]">
       {/* 顶部商标展示区域 - 小屏幕独占一行 (< 1190px) */}
-      <div class="w-full px-4 md:px-6 py-4 md:py-5 shrink-0 block min-[1190px]:hidden">
+      <div class="w-full px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5 shrink-0 block min-[1190px]:hidden">
         <button
           onClick={handleLogoClick}
           class="flex items-center gap-2
                  cursor-pointer hover:opacity-80 transition-opacity duration-150
                  focus:outline-none focus:ring-2 focus:ring-black/10 focus:ring-offset-2 rounded-lg p-1 -m-1"
         >
-          <img src="/logo.png" alt="Logo" class="w-8 h-8" />
-          <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
+          <img src="/logo.png" alt="Logo" class="w-7 h-7 sm:w-8 sm:h-8" />
+          <span class="text-base sm:text-lg font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
         </button>
       </div>
 
@@ -119,8 +119,8 @@ const ChatScreen: Component = () => {
 
       {/* 当没有消息时显示 "What can I do for you?" */}
       <Show when={!hasMessages()}>
-        <div class="flex flex-col items-center justify-center flex-1 pb-32 md:pb-40 px-4">
-          <h1 class="text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight">
+        <div class="flex flex-col items-center justify-center flex-1 pb-24 sm:pb-32 md:pb-40 px-3 sm:px-4">
+          <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight">
             What can I do for you?
           </h1>
         </div>

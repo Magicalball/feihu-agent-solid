@@ -1,9 +1,9 @@
 import type { Component } from 'solid-js';
-import { createSignal, createEffect, createMemo, For, Show, on } from 'solid-js';
+import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from 'solid-js';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
 import { syncChatSession } from '../services/chatService';
-import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId } from '../stores/chatStore';
+import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage } from '../stores/chatStore';
 import { selectedAgent } from '../stores/agentStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
@@ -22,6 +22,9 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     : 'opacity-0');
   const [input, setInput] = createSignal('');
   const [textareaRef, setTextareaRef] = createSignal<HTMLTextAreaElement>();
+  
+  // AbortController 用于取消进行中的请求
+  const [abortController, setAbortController] = createSignal<AbortController | null>(null);
 
   // 计算剩余字数
   const remainingChars = createMemo(() => MAX_INPUT_LENGTH - input().length);
@@ -67,6 +70,10 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     const agent = selectedAgent();
     if (!agent) return;
 
+    // 创建新的 AbortController 用于取消操作
+    const controller = new AbortController();
+    setAbortController(controller);
+
     setIsSending(true);
     addUserMessage(content);
     setInput('');
@@ -88,7 +95,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
         inputs,
         user: userId,
         response_mode: 'streaming',
-      });
+      }, undefined, controller.signal);
       
       // 发送开始后清空文件展示
       clearFiles();
@@ -104,6 +111,11 @@ const ChatInput: Component<ChatInputProps> = (props) => {
         });
       }
     } catch (error) {
+      // 检查是否为用户取消操作
+      if (controller.signal.aborted) {
+        // 取消操作，不显示错误提示
+        return;
+      }
       console.error('发送失败:', error);
       showToast('发送失败', 'error', 4000);
       // 恢复文件列表，方便用户重试（只恢复本次发送前的快照）
@@ -112,20 +124,44 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       }
     } finally {
       setIsSending(false);
+      setAbortController(null);
+    }
+  };
+
+  const handleCancel = () => {
+    const controller = abortController();
+    if (controller) {
+      controller.abort();
+      finishStreamingMessage();
+      setIsSending(false);
+      setAbortController(null);
+      showToast('已取消', 'info', 2000);
     }
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      if (isSending()) {
+        handleCancel();
+      } else {
+        handleSend();
+      }
     }
   };
+
+  // 组件卸载时清理进行中的请求
+  onCleanup(() => {
+    const controller = abortController();
+    if (controller) {
+      controller.abort();
+    }
+  });
 
   return (
     <div class="fixed bottom-0 left-0 right-0 glass-sm
                 border-t border-white/20">
-      <div class="max-w-4xl mx-auto p-4 md:p-5">
+      <div class="max-w-full sm:max-w-[640px] md:max-w-[960px] mx-auto p-3 sm:p-4 md:p-5">
         {/* 上传文件展示：输入框上方的小卡片 */}
         <Show when={uploadedFiles().length > 0}>
           <div class="flex flex-wrap gap-2 mb-3">
@@ -140,7 +176,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
                          shadow-sm
                          text-sm text-[rgb(var(--color-text-primary))]"
                 >
-                  <span class="truncate max-w-[260px] md:max-w-[420px]">
+                  <span class="truncate max-w-[180px] sm:max-w-[260px] md:max-w-[420px]">
                     {getFileChipText(file)}
                   </span>
                   <span class="ml-2 text-xs text-[rgb(var(--color-text-tertiary))] shrink-0">
@@ -159,7 +195,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
                            flex items-center justify-center
                            text-[rgb(var(--color-text-secondary))]
                            bg-white/70 border border-white/30
-                           opacity-0 group-hover:opacity-100
+                           opacity-100 sm:opacity-0 sm:group-hover:opacity-100
                            hover:bg-white/90
                            transition-all duration-150 ease
                            focus:outline-none focus:ring-2 focus:ring-black/10"
@@ -184,7 +220,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
           </div>
         </Show>
 
-        <div class={`flex items-center gap-3 md:gap-4 transition-opacity duration-300 ease-out ${fadeInClass()}`}>
+        <div class={`flex items-center gap-2 sm:gap-3 md:gap-4 transition-opacity duration-300 ease-out ${fadeInClass()}`}>
           <FileUploadMenu />
           <div class="flex-1 relative">
             <textarea
@@ -194,13 +230,13 @@ const ChatInput: Component<ChatInputProps> = (props) => {
               onKeyDown={handleKeyDown}
               placeholder="输入您的问题..."
               maxLength={MAX_INPUT_LENGTH}
-              class={`w-full px-4 py-3 pr-12 
-                     border rounded-2xl
+              class={`w-full px-3 py-2.5 sm:px-4 sm:py-3 pr-10 sm:pr-12 
+                     border rounded-xl sm:rounded-2xl
                      bg-white/80 backdrop-blur-md
                      text-[rgb(var(--color-text-primary))] 
                      placeholder:text-[rgb(var(--color-text-tertiary))]
                      resize-none
-                     text-base
+                     text-sm sm:text-base
                      shadow-sm
                      focus:outline-none focus:ring-2 focus:ring-black/10 
                      focus:border-white/50
@@ -214,45 +250,76 @@ const ChatInput: Component<ChatInputProps> = (props) => {
             />
             {/* 字数统计 - 仅在接近限制时显示 */}
             <Show when={input().length > MAX_INPUT_LENGTH * 0.8}>
-              <div class={`absolute bottom-1 right-3 text-xs ${isOverLimit() ? 'text-red-500' : 'text-[rgb(var(--color-text-tertiary))]'}`}>
+              <div class={`absolute bottom-1 right-2 sm:right-3 text-xs ${isOverLimit() ? 'text-red-500' : 'text-[rgb(var(--color-text-tertiary))]'}`}>
                 {input().length}/{MAX_INPUT_LENGTH}
               </div>
             </Show>
           </div>
-          <button
-            onClick={handleSend}
-            disabled={!input().trim() || isSending()}
-            class="w-12 h-12 flex items-center justify-center 
-                   rounded-full
-                   bg-[rgb(var(--color-primary))] text-white 
-                   shadow-sm
-                   hover:bg-[rgb(var(--color-primary-hover))] hover:shadow-md
-                   active:bg-[rgb(var(--color-primary))] active:scale-[0.95]
-                   transition-all duration-150 ease
-                   cursor-pointer
-                   focus:outline-none focus:ring-2 focus:ring-black/20 focus:ring-offset-2
-                   shrink-0
-                   disabled:bg-[rgb(var(--color-text-tertiary))] 
-                   disabled:cursor-not-allowed 
-                   disabled:hover:bg-[rgb(var(--color-text-tertiary))] 
-                   disabled:hover:shadow-sm 
-                   disabled:active:bg-[rgb(var(--color-text-tertiary))] 
-                   disabled:active:scale-100"
+          <Show
+            when={!isSending()}
+            fallback={
+              <button
+                onClick={handleCancel}
+                type="button"
+                aria-label="取消发送"
+                class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center 
+                       rounded-full
+                       bg-[rgb(var(--color-primary))] text-white 
+                       shadow-sm
+                       hover:bg-[rgb(var(--color-primary-hover))] hover:shadow-md
+                       active:bg-[rgb(var(--color-primary))] active:scale-[0.95]
+                       transition-all duration-150 ease
+                       cursor-pointer
+                       focus:outline-none focus:ring-2 focus:ring-black/20 focus:ring-offset-2
+                       shrink-0"
+              >
+                <svg
+                  class="w-4 h-4 sm:w-5 sm:h-5"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <rect x="6" y="6" width="12" height="12" rx="1" />
+                </svg>
+              </button>
+            }
           >
-            <svg
-              class="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+            <button
+              onClick={handleSend}
+              disabled={!input().trim()}
+              type="button"
+              aria-label="发送消息"
+              class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center 
+                     rounded-full
+                     bg-[rgb(var(--color-primary))] text-white 
+                     shadow-sm
+                     hover:bg-[rgb(var(--color-primary-hover))] hover:shadow-md
+                     active:bg-[rgb(var(--color-primary))] active:scale-[0.95]
+                     transition-all duration-150 ease
+                     cursor-pointer
+                     focus:outline-none focus:ring-2 focus:ring-black/20 focus:ring-offset-2
+                     shrink-0
+                     disabled:bg-[rgb(var(--color-text-tertiary))] 
+                     disabled:cursor-not-allowed 
+                     disabled:hover:bg-[rgb(var(--color-text-tertiary))] 
+                     disabled:hover:shadow-sm 
+                     disabled:active:bg-[rgb(var(--color-text-tertiary))] 
+                     disabled:active:scale-100"
             >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M14 5l7 7m0 0l-7 7m7-7H3"
-              />
-            </svg>
-          </button>
+              <svg
+                class="w-4 h-4 sm:w-5 sm:h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M14 5l7 7m0 0l-7 7m7-7H3"
+                />
+              </svg>
+            </button>
+          </Show>
         </div>
       </div>
     </div>

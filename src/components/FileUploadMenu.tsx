@@ -108,7 +108,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
       <button
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen())}
-        class="w-12 h-12 flex items-center justify-center 
+        class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center 
                rounded-full
                border border-white/30 bg-white/50 backdrop-blur-md
                hover:bg-white/80 hover:border-white/50
@@ -121,7 +121,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
         disabled={isUploading()}
       >
         <svg
-          class="w-5 h-5 text-[rgb(var(--color-text-secondary))]"
+          class="w-4 h-4 sm:w-5 sm:h-5 text-[rgb(var(--color-text-secondary))]"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -140,8 +140,9 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
           ref={menuRef}
           class="absolute bottom-full mb-3 left-0 
                  glass-sm
-                 rounded-2xl 
-                 p-2 min-w-[240px] z-50"
+                 rounded-xl sm:rounded-2xl 
+                 p-2 w-[calc(100vw-24px)] sm:min-w-[240px] sm:w-auto
+                 max-w-[calc(100vw-24px)] sm:max-w-none z-50"
         >
           <Show when={supportsLocalFile()}>
             <button

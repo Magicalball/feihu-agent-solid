@@ -40,7 +40,7 @@ const renderMarkdownToHtml = (content: string): string => {
   html = html.replace(/```([\s\S]*?)```/g, (_, code) => {
     const escaped = escapeHtml(code.trim());
     return savePlaceholder(
-      `<pre class="bg-[rgb(var(--color-bg-tertiary))] p-4 rounded-md overflow-x-auto my-2"><code>${escaped}</code></pre>`
+      `<pre class="bg-[rgb(var(--color-bg-tertiary))] p-4 rounded-md overflow-x-auto my-2 max-w-full"><code>${escaped}</code></pre>`
     );
   });
 
@@ -219,7 +219,7 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
   const segments = createMemo(() => parseContent(props.content));
 
   return (
-    <div class="prose prose-sm max-w-none">
+    <div class="prose prose-sm max-w-full wrap-break-words">
       <For each={segments()}>
         {(segment) => (
           <Show

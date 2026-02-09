@@ -2,11 +2,12 @@ import { API_BASE_URL, getAuthHeaders } from './config';
 import type { ParameterResponse, AppInfo } from '../types/parameter';
 
 /**
- * 获取应用参数配置
- * 用于获取用户输入表单配置和文件上传配置
+ * 获取指定 Agent 的参数配置
+ * 每个 Agent 对应独立的 Dify 应用，拥有不同的 user_input_form 配置
+ * @param agentApiPath Agent 的 API 路径（如 '/agents/doc-review'）
  */
-export const fetchParameters = async (): Promise<ParameterResponse> => {
-  const response = await fetch(`${API_BASE_URL}/parameters`, {
+export const fetchAgentParameters = async (agentApiPath: string): Promise<ParameterResponse> => {
+  const response = await fetch(`${API_BASE_URL}${agentApiPath}/parameters`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });

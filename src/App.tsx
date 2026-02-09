@@ -4,29 +4,13 @@ import { currentPage } from './stores/appStore';
 import WelcomeScreen from './components/WelcomeScreen';
 import ChatScreen from './components/ChatScreen';
 import ToastContainer from './components/Toast';
-import { fetchParameters } from './services/parameterService';
-import { setAppConfig, setIsConfigLoading, setConfigError } from './stores/appConfigStore';
 import { getOrCreateUserId } from './services/userService';
-import { showToast } from './stores/toastStore';
 
 const App: Component = () => {
-  // 初始化：获取应用配置和用户 ID
-  onMount(async () => {
-    // 初始化用户 ID
+  // 初始化用户 ID
+  // 应用参数配置已下沉到 agentStore.selectAgent 中按 agent 独立加载
+  onMount(() => {
     getOrCreateUserId();
-    // 获取应用参数配置
-    setIsConfigLoading(true);
-    try {
-      const config = await fetchParameters();
-      setAppConfig(config);
-    } catch (error) {
-      console.error('获取应用配置失败:', error);
-      const errorMessage = error instanceof Error ? error.message : '获取配置失败';
-      setConfigError(errorMessage);
-      showToast(`配置加载失败: ${errorMessage}`, 'warning', 5000);
-    } finally {
-      setIsConfigLoading(false);
-    }
   });
 
   return (

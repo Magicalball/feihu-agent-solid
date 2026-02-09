@@ -11,6 +11,9 @@ import {
   clearMessages
 } from './chatStore';
 import { checkHistoryExists, fetchHistoryMessages, deleteHistorySession } from '../services/chatService';
+import { fetchAgentParameters } from '../services/parameterService';
+import { setAppConfig, setIsConfigLoading, setConfigError } from './appConfigStore';
+import { clearFiles } from './fileStore';
 import { showToast } from './toastStore';
 
 // 当前选中的 Agent
@@ -22,7 +25,7 @@ export const [isCheckingHistory, setIsCheckingHistory] = createSignal(false);
 export { agents };
 
 /**
- * 选择 Agent（同时处理会话切换和历史检查）
+ * 选择 Agent（同时处理配置加载、会话切换和历史检查）
  */
 export const selectAgent = async (agentId: string) => {
   const agent = agents.find(a => a.id === agentId);
@@ -31,6 +34,24 @@ export const selectAgent = async (agentId: string) => {
   // 先设置选中的 Agent 和切换会话
   setSelectedAgent(agent);
   switchToAgent(agentId);
+  
+  // 清除上一个 agent 的文件状态（每个 agent 独立会话，文件不应跨 agent 保留）
+  clearFiles();
+
+  // 加载该 Agent 对应的参数配置（每个 Agent 有独立的变量名配置）
+  setIsConfigLoading(true);
+  setConfigError(null);
+  try {
+    const config = await fetchAgentParameters(agent.apiPath);
+    setAppConfig(config);
+  } catch (error) {
+    console.error(`获取 Agent [${agentId}] 配置失败:`, error);
+    const errorMessage = error instanceof Error ? error.message : '获取配置失败';
+    setConfigError(errorMessage);
+    showToast(`配置加载失败: ${errorMessage}`, 'warning', 5000);
+  } finally {
+    setIsConfigLoading(false);
+  }
 
   // 检查是否有历史消息
   setIsCheckingHistory(true);
@@ -66,6 +87,8 @@ export const confirmRestoreHistory = async () => {
   try {
     const messages = await fetchHistoryMessages(agentId);
     loadHistoryMessages(messages);
+    // 恢复历史消息时清除文件状态，避免与历史会话混淆
+    clearFiles();
     showToast('历史消息已恢复', 'success', 2000);
   } catch (error) {
     console.error('恢复历史消息失败:', error);
@@ -86,6 +109,8 @@ export const confirmDeleteHistory = async () => {
   try {
     await deleteHistorySession(agentId);
     clearMessages();
+    // 删除历史消息时清除文件状态，确保会话状态一致
+    clearFiles();
     showToast('历史消息已删除', 'info', 2000);
   } catch (error) {
     console.error('删除历史消息失败:', error);

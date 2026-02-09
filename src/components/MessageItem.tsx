@@ -24,11 +24,11 @@ const MessageItem: Component<MessageItemProps> = (props) => {
 
   return (
     <div
-      class={`flex gap-3 md:gap-4 mb-5 md:mb-7 ${isUser() ? 'flex-row-reverse' : ''}`}
+      class={`flex gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-7 ${isUser() ? 'flex-row-reverse' : ''}`}
     >
       {/* 头像 */}
       <div
-        class={`w-10 h-10 md:w-11 md:h-11 rounded-(--radius-full) flex items-center justify-center shrink-0 overflow-hidden ${
+        class={`w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-(--radius-full) flex items-center justify-center shrink-0 overflow-hidden ${
           isUser() 
             ? 'bg-[rgb(var(--color-primary))]' 
             : ''
@@ -36,10 +36,10 @@ const MessageItem: Component<MessageItemProps> = (props) => {
       >
         <Show
           when={isUser()}
-          fallback={<FaSolidRobot class="w-6 h-6 md:w-7 md:h-7 text-[rgb(var(--color-primary))]" />}
+          fallback={<FaSolidRobot class="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-[rgb(var(--color-primary))]" />}
         >
           <svg
-            class="w-4 h-4 md:w-5 md:h-5 text-white"
+            class="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 text-white"
             fill="currentColor"
             viewBox="0 0 20 20"
           >
@@ -54,10 +54,14 @@ const MessageItem: Component<MessageItemProps> = (props) => {
 
       {/* 消息内容 */}
       <div
-        class={`flex-1 max-w-3xl ${isUser() ? 'text-right' : ''}`}
+        class={`flex-1 w-full ${
+          isUser() 
+            ? 'max-w-full sm:max-w-3xl text-right' 
+            : 'max-w-full sm:max-w-[640px] md:max-w-[960px]'
+        }`}
       >
         <div
-          class={`inline-block px-4 py-3 md:px-5 md:py-3.5 rounded-2xl max-w-[85%] md:max-w-[75%] ${
+          class={`inline-block px-3 py-2.5 sm:px-4 sm:py-3 md:px-5 md:py-3.5 rounded-xl sm:rounded-2xl max-w-[90%] sm:max-w-[85%] md:max-w-[75%] overflow-hidden wrap-break-word ${
             isUser()
               ? 'bg-[rgb(var(--color-primary))] text-white shadow-sm'
               : 'glass-sm text-[rgb(var(--color-text-primary))]'
@@ -70,9 +74,10 @@ const MessageItem: Component<MessageItemProps> = (props) => {
                 <MarkdownRenderer content={props.message.content} />
                 <button
                   onClick={handleCopy}
-                  class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 
+                  class="absolute top-1 right-1 
+                         opacity-100 sm:opacity-0 sm:group-hover:opacity-100 
                          transition-opacity duration-(--transition-fast)
-                         p-1.5 hover:bg-[rgb(var(--color-bg-tertiary))] 
+                         p-1 sm:p-1.5 hover:bg-[rgb(var(--color-bg-tertiary))] 
                          rounded-sm cursor-pointer"
                   title="复制"
                 >
@@ -93,7 +98,7 @@ const MessageItem: Component<MessageItemProps> = (props) => {
               </div>
             }
           >
-            <div class="whitespace-pre-wrap leading-relaxed">{props.message.content}</div>
+            <div class="whitespace-pre-wrap wrap-break-word leading-relaxed">{props.message.content}</div>
           </Show>
         </div>
         <Show when={props.message.isStreaming}>

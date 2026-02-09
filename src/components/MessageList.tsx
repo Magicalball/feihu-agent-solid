@@ -72,9 +72,9 @@ const MessageList: Component = () => {
     <div 
       ref={containerRef}
       onScroll={handleScroll}
-      class="flex-1 overflow-y-auto px-4 md:px-6 py-6 md:py-8 pb-32 md:pb-40"
+      class="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 md:py-8 pb-24 sm:pb-32 md:pb-40"
     >
-      <div class="max-w-4xl mx-auto">
+      <div class="w-full max-w-[960px] mx-auto">
         <Show when={isContextTruncated()}>
           <div class="text-center text-sm text-[rgb(var(--color-text-tertiary))] mb-4 py-2 bg-[rgb(var(--color-bg-tertiary))] rounded-lg">
             上下文已达到上限，仅显示最近{MAX_CONTEXT_LENGTH}条消息

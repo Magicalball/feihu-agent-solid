@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './config';
+import { getAgentApiUrl } from './config';
 import { getOrCreateUserId } from './userService';
 import { isImageExtension, getFileTypeByExtension } from '../constants';
 import type { FileType } from '../constants';
@@ -43,7 +43,8 @@ export const uploadFile = async (file: File): Promise<{ fileId: string; type: Fi
 
   // Authorization 头由后端代理添加，前端不再需要
   // multipart/form-data 不需要手动设置 Content-Type，浏览器会自动设置
-  const response = await fetch(`${API_BASE_URL}/files/upload`, {
+  // 文件上传走 agent 路径，后端根据 agent 使用对应的 API_KEY
+  const response = await fetch(`${getAgentApiUrl()}/files/upload`, {
     method: 'POST',
     body: formData,
   });
