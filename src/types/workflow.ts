@@ -81,6 +81,7 @@ export interface TextChunkEvent {
   workflow_run_id: string;
   data: {
     text: string;
+    reasoning_content?: string;  // 深度思考内容（可选）
     from_variable_selector: Array<any>;
   };
 }

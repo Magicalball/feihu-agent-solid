@@ -71,7 +71,10 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             when={isUser()}
             fallback={
               <div class="relative group">
-                <MarkdownRenderer content={props.message.content} />
+                <MarkdownRenderer 
+                  content={props.message.content} 
+                  reasoningContent={props.message.reasoningContent}
+                />
                 <button
                   onClick={handleCopy}
                   class="absolute top-1 right-1 

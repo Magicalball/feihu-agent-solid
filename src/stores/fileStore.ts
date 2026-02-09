@@ -51,3 +51,14 @@ export const clearFiles = () => {
   setUploadedFilesList([]);
 };
 
+// 正在上传的文件信息（用于显示上传状态）
+const [uploadingFileInfo, setUploadingFileInfo] = createSignal<{ fileName: string } | null>(null);
+
+// 导出为只读 signal
+export const uploadingFile = uploadingFileInfo;
+
+// 设置正在上传的文件信息
+export const setUploadingFile = (fileName: string | null) => {
+  setUploadingFileInfo(fileName ? { fileName } : null);
+};
+

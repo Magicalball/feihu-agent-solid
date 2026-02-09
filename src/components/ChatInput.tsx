@@ -5,7 +5,7 @@ import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowS
 import { syncChatSession } from '../services/chatService';
 import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage } from '../stores/chatStore';
 import { selectedAgent } from '../stores/agentStore';
-import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles } from '../stores/fileStore';
+import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
 import { showToast } from '../stores/toastStore';
@@ -163,8 +163,28 @@ const ChatInput: Component<ChatInputProps> = (props) => {
                 border-t border-white/20">
       <div class="max-w-full sm:max-w-[640px] md:max-w-[960px] mx-auto p-3 sm:p-4 md:p-5">
         {/* 上传文件展示：输入框上方的小卡片 */}
-        <Show when={uploadedFiles().length > 0}>
+        <Show when={uploadedFiles().length > 0 || uploadingFile()}>
           <div class="flex flex-wrap gap-2 mb-3">
+            {/* 显示正在上传的文件 */}
+            <Show when={uploadingFile()}>
+              <div
+                class="inline-flex items-center max-w-full
+                       bg-white/60 backdrop-blur-sm
+                       border border-white/30
+                       rounded-xl
+                       px-3 py-2
+                       shadow-sm
+                       text-sm text-[rgb(var(--color-text-primary))]"
+              >
+                <span class="truncate max-w-[180px] sm:max-w-[260px] md:max-w-[420px]">
+                  {uploadingFile()?.fileName}
+                </span>
+                <span class="ml-2 text-xs text-[rgb(var(--color-text-tertiary))] shrink-0">
+                  正在上传...
+                </span>
+              </div>
+            </Show>
+            {/* 显示已上传的文件 */}
             <For each={uploadedFiles()}>
               {(file, index) => (
                 <div

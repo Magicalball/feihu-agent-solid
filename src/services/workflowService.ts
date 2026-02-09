@@ -5,7 +5,8 @@ import type {
   WorkflowFinishedEvent, 
   NodeFinishedEvent,
   WorkflowRunResult,
-  FileInput
+  FileInput,
+  TextChunkEvent
 } from '../types/workflow';
 import { addOrUpdateAssistantMessage, finishStreamingMessage, getCurrentMessages } from '../stores/chatStore';
 
@@ -169,7 +170,13 @@ export const runWorkflowStreaming = async (
             
             // 处理 text_chunk 事件
             if (data.event === 'text_chunk') {
-              addOrUpdateAssistantMessage(data.data.text, true);
+              const textChunk = data as TextChunkEvent;
+              // 同时处理 text 和 reasoning_content
+              addOrUpdateAssistantMessage(
+                textChunk.data.text || '',                    // 正式内容
+                textChunk.data.reasoning_content || '',       // 深度思考内容
+                true                                          // isStreaming
+              );
             } 
             // 处理 node_finished 事件中的错误
             else if (data.event === 'node_finished') {
@@ -187,7 +194,7 @@ export const runWorkflowStreaming = async (
               // 处理错误情况
               if (finishedData.data.status === 'failed') {
                 const errorMsg = finishedData.data.error || 'Workflow 执行失败';
-                addOrUpdateAssistantMessage(`❌ 错误：${errorMsg}`, false);
+                addOrUpdateAssistantMessage(`❌ 错误：${errorMsg}`, '', false);
                 finishStreamingMessage();
               }
               
@@ -206,11 +213,12 @@ export const runWorkflowStreaming = async (
                 if (!hasStreamingContent && outputs && Object.keys(outputs).length > 0) {
                   const resultText = extractResultFromOutputs(outputs);
                   if (resultText) {
-                    addOrUpdateAssistantMessage(resultText, false);
+                    addOrUpdateAssistantMessage(resultText, '', false);
                   } else {
                     // 如果无法提取，显示完整的 outputs（JSON 格式）
                     addOrUpdateAssistantMessage(
                       `结果：\n\`\`\`json\n${JSON.stringify(outputs, null, 2)}\n\`\`\``,
+                      '',
                       false
                     );
                   }
@@ -222,7 +230,7 @@ export const runWorkflowStreaming = async (
                     if (result.outputs && Object.keys(result.outputs).length > 0) {
                       const resultText = extractResultFromOutputs(result.outputs);
                       if (resultText) {
-                        addOrUpdateAssistantMessage(resultText, false);
+                        addOrUpdateAssistantMessage(resultText, '', false);
                       }
                     }
                   } catch (error) {

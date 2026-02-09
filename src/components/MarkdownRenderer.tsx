@@ -1,14 +1,9 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 
 interface MarkdownRendererProps {
-  content: string;
-}
-
-interface ContentSegment {
-  type: 'normal' | 'reasoning';
-  content: string;
-  index?: number;
+  content: string;              // 正式内容
+  reasoningContent?: string;     // 深度思考内容
 }
 
 // 转义 HTML 特殊字符
@@ -101,90 +96,26 @@ const renderMarkdownToHtml = (content: string): string => {
   return html;
 };
 
-// 解析内容，提取深度思考块
-const parseContent = (content: string): ContentSegment[] => {
-  const segments: ContentSegment[] = [];
-  // 匹配完整的 <think>...</think> 块
-  const regex = /<think>([\s\S]*?)<\/think>/g;
-  let lastIndex = 0;
-  let match;
-  let reasoningIndex = 0;
-
-  while ((match = regex.exec(content)) !== null) {
-    // 添加普通内容段（在深度思考块之前）
-    if (match.index > lastIndex) {
-      const normalContent = content.slice(lastIndex, match.index);
-      if (normalContent.trim()) {
-        segments.push({
-          type: 'normal',
-          content: normalContent,
-        });
-      }
-    }
-
-    // 添加深度思考段（已完成）
-    const reasoningContent = match[1].trim();
-    if (reasoningContent) {
-      segments.push({
-        type: 'reasoning',
-        content: reasoningContent,
-        index: reasoningIndex++,
-      });
-    }
-
-    lastIndex = regex.lastIndex;
-  }
-
-  // 检查是否有未闭合的 <think> 标签（流式输出中）
-  const remainingContent = content.slice(lastIndex);
-  const unclosedThinkMatch = remainingContent.match(/^<think>([\s\S]*)$/);
-  
-  if (unclosedThinkMatch) {
-    // 存在未闭合的深度思考块（正在流式输出中）
-    const thinkContent = unclosedThinkMatch[1].trim();
-    segments.push({
-      type: 'reasoning',
-      content: thinkContent || '思考中...',
-      index: reasoningIndex++,
-    });
-  } else if (remainingContent.trim()) {
-    // 添加剩余普通内容
-    segments.push({
-      type: 'normal',
-      content: remainingContent,
-    });
-  }
-
-  // 如果没有找到任何内容段，返回整个内容作为普通内容
-  if (segments.length === 0) {
-    segments.push({
-      type: 'normal',
-      content,
-    });
-  }
-
-  return segments;
-};
 
 // 深度思考块组件
 interface ReasoningBlockProps {
   content: string;
-  index: number;
+  isExpanded: boolean;      // 受控：展开状态
+  onToggle: () => void;     // 切换函数
 }
 
 const ReasoningBlock: Component<ReasoningBlockProps> = (props) => {
-  const [isExpanded, setIsExpanded] = createSignal(false);
 
   const renderedContent = createMemo(() => renderMarkdownToHtml(props.content));
-  const buttonText = createMemo(() => (isExpanded() ? '收起' : '展开'));
+  const buttonText = createMemo(() => (props.isExpanded ? '收起' : '展开'));
   const iconClass = createMemo(() => 
-    `w-3 h-3 transition-transform ${isExpanded() ? 'rotate-90' : ''}`
+    `w-3 h-3 transition-transform ${props.isExpanded ? 'rotate-90' : ''}`
   );
 
   return (
     <div class="my-2 border-l-2 border-[rgb(var(--color-bg-tertiary))] pl-3">
       <button
-        onClick={() => setIsExpanded(!isExpanded())}
+        onClick={props.onToggle}
         class="flex items-center gap-1.5 text-xs text-[rgb(var(--color-text-tertiary))] hover:text-[rgb(var(--color-text-secondary))] transition-colors"
         type="button"
       >
@@ -203,7 +134,7 @@ const ReasoningBlock: Component<ReasoningBlockProps> = (props) => {
         </svg>
         <span>{buttonText()} 深度思考</span>
       </button>
-      <Show when={isExpanded()}>
+      <Show when={props.isExpanded}>
         <div
           class="mt-2 text-xs text-[rgb(var(--color-text-tertiary))] prose prose-sm max-w-none"
           innerHTML={renderedContent()}
@@ -215,23 +146,32 @@ const ReasoningBlock: Component<ReasoningBlockProps> = (props) => {
 
 // Markdown 渲染器
 const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
-  // 解析内容为段
-  const segments = createMemo(() => parseContent(props.content));
+  const [isReasoningExpanded, setIsReasoningExpanded] = createSignal(false);
+
+  const hasReasoning = createMemo(() => {
+    return !!(props.reasoningContent && props.reasoningContent.trim());
+  });
+
+  const renderedContent = createMemo(() => {
+    const content = props.content.trim();
+    return content ? renderMarkdownToHtml(content) : '';
+  });
 
   return (
     <div class="prose prose-sm max-w-full wrap-break-words">
-      <For each={segments()}>
-        {(segment) => (
-          <Show
-            when={segment.type === 'normal'}
-            fallback={
-              <ReasoningBlock content={segment.content} index={segment.index ?? 0} />
-            }
-          >
-            <div innerHTML={renderMarkdownToHtml(segment.content)} />
-          </Show>
-        )}
-      </For>
+      {/* 渲染正式内容 */}
+      <Show when={renderedContent()}>
+        <div innerHTML={renderedContent()} />
+      </Show>
+      
+      {/* 渲染深度思考块（如果存在） */}
+      <Show when={hasReasoning()}>
+        <ReasoningBlock 
+          content={props.reasoningContent!}
+          isExpanded={isReasoningExpanded()}
+          onToggle={() => setIsReasoningExpanded(!isReasoningExpanded())}
+        />
+      </Show>
     </div>
   );
 };

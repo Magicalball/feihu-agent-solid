@@ -106,22 +106,34 @@ export const addUserMessage = (content: string) => {
 };
 
 // 添加或更新助手消息（用于流式响应）
-export const addOrUpdateAssistantMessage = (content: string, isStreaming = false) => {
+export const addOrUpdateAssistantMessage = (
+  content: string, 
+  reasoningContent: string = '',  // 深度思考内容
+  isStreaming = false
+) => {
   const agentId = currentAgentId();
   if (!agentId) return;
   
   const lastMessage = currentMessages[currentMessages.length - 1];
   
   if (lastMessage && lastMessage.role === 'assistant' && lastMessage.isStreaming) {
-    // 更新现有流式消息
-    setCurrentMessages(currentMessages.length - 1, 'content', lastMessage.content + content);
-    setCurrentMessages(currentMessages.length - 1, 'isStreaming', isStreaming);
+    // 更新现有流式消息（使用 produce 模式）
+    setCurrentMessages(produce((draft) => {
+      const last = draft[draft.length - 1];
+      last.content = last.content + content;
+      // 更新深度思考内容（追加模式）
+      if (reasoningContent) {
+        last.reasoningContent = (last.reasoningContent || '') + reasoningContent;
+      }
+      last.isStreaming = isStreaming;
+    }));
   } else {
     // 创建新消息
     const newMessage: Message = {
       id: `assistant-${Date.now()}`,
       role: 'assistant',
       content,
+      reasoningContent: reasoningContent || undefined,  // 只有非空时才设置
       timestamp: Date.now(),
       isStreaming,
     };

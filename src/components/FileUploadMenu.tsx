@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, createMemo, createEffect, onCleanup } from 'solid-js';
 import { uploadFile, isValidUrl } from '../services/fileService';
-import { addFileById, addFileByUrl } from '../stores/fileStore';
+import { addFileById, addFileByUrl, setUploadingFile } from '../stores/fileStore';
 import { getDocumentTransferMethods } from '../stores/appConfigStore';
 import { showToast } from '../stores/toastStore';
 import { getFileTypeByExtension } from '../constants';
@@ -60,6 +60,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
         setIsUploading(true);
+        setUploadingFile(file.name);
         try {
           const { fileId, type } = await uploadFile(file);
           addFileById(fileId, type, file.name);
@@ -72,6 +73,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
           showToast(errorMessage, 'error', 4000);
         } finally {
           setIsUploading(false);
+          setUploadingFile(null);
         }
       }
     };
