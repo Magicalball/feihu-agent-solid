@@ -84,6 +84,102 @@ function extractResultFromOutputs(outputs: Record<string, any>): string | null {
 }
 
 /**
+ * 解析文本中的 `<think>` 和 `</think>` 标签
+ * 标签作为分隔符，不是包裹内容
+ * 
+ * @param text 当前 chunk 的文本
+ * @param isInReasoningMode 当前是否在深度思考模式中（输入/输出）
+ * @param reasoningBuffer 深度思考内容缓冲区（输入/输出）
+ * @returns { text: 正常内容, reasoningContent: 深度思考内容, isInReasoningMode: 更新后的状态, reasoningBuffer: 更新后的缓冲区 }
+ */
+function parseReasoningTags(
+  text: string,
+  isInReasoningMode: boolean,
+  reasoningBuffer: string,
+  reasoningSentLength: number  // 已发送的缓冲区长度
+): { 
+  text: string; 
+  reasoningContent: string;     // 只返回新增的内容
+  isInReasoningMode: boolean;
+  reasoningBuffer: string;
+  reasoningSentLength: number;  // 更新后的已发送长度
+} {
+  let normalText = '';
+  let reasoningContent = '';
+  let currentMode = isInReasoningMode;
+  let currentBuffer = reasoningBuffer;
+  let updatedSentLength = reasoningSentLength;  // 跟踪已发送长度
+  
+  let remainingText = text;
+  
+  while (remainingText.length > 0) {
+    if (currentMode) {
+      // 当前在深度思考模式中，查找结束标签
+      const endTagIndex = remainingText.indexOf('</think>');
+      
+      if (endTagIndex !== -1) {
+        // 找到结束标签
+        // 结束标签之前的内容是深度思考内容
+        reasoningContent += currentBuffer + remainingText.slice(0, endTagIndex);
+        currentBuffer = '';
+        currentMode = false;
+        updatedSentLength = 0;  // 重置已发送长度（深度思考模式结束）
+        
+        // 结束标签之后的内容是正常内容
+        remainingText = remainingText.slice(endTagIndex + '</think>'.length);
+      } else {
+        // 没有找到结束标签，整个 chunk 都是深度思考内容
+        // 将内容添加到缓冲区
+        currentBuffer += remainingText;
+        
+        // 关键修改：只返回新增的内容，而不是整个缓冲区
+        const newContent = currentBuffer.slice(updatedSentLength);
+        reasoningContent = newContent;  // 只返回新增部分
+        updatedSentLength = currentBuffer.length;  // 更新已发送长度
+        
+        remainingText = '';
+      }
+    } else {
+      // 当前不在深度思考模式中，查找开始标签
+      const startTagIndex = remainingText.indexOf('<think>');
+      
+      if (startTagIndex !== -1) {
+        // 找到开始标签
+        // 开始标签之前的内容是正常内容
+        normalText += remainingText.slice(0, startTagIndex);
+        
+        // 切换到深度思考模式
+        currentMode = true;
+        currentBuffer = '';
+        
+        // 开始标签之后的内容继续处理
+        remainingText = remainingText.slice(startTagIndex + '<think>'.length);
+      } else {
+        // 没有找到开始标签，整个 chunk 都是正常内容
+        normalText += remainingText;
+        remainingText = '';
+      }
+    }
+  }
+  
+  // 关键修改：如果还在深度思考模式中且有缓冲区内容，只返回新增部分
+  // 这确保在流式输出过程中，即使没有找到结束标签，也能实时更新深度思考内容
+  if (currentMode && currentBuffer && !reasoningContent) {
+    const newContent = currentBuffer.slice(updatedSentLength);
+    reasoningContent = newContent;
+    updatedSentLength = currentBuffer.length;
+  }
+  
+  return {
+    text: normalText,
+    reasoningContent: reasoningContent,
+    isInReasoningMode: currentMode,
+    reasoningBuffer: currentBuffer,
+    reasoningSentLength: updatedSentLength  // 返回更新后的长度
+  };
+}
+
+/**
  * 通过 GET API 获取 workflow 执行结果（备用方案）
  * 当流式响应中没有结果时使用
  */
@@ -136,6 +232,11 @@ export const runWorkflowStreaming = async (
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  
+  // 维护深度思考模式状态（用于处理跨 chunk 的标签）
+  let isInReasoningMode = false;  // 当前是否在深度思考模式中
+  let reasoningBuffer = '';        // 深度思考内容缓冲区（用于跨 chunk）
+  let reasoningSentLength = 0;     // 已发送的缓冲区长度（用于避免重复）
 
   try {
     while (true) {
@@ -171,11 +272,24 @@ export const runWorkflowStreaming = async (
             // 处理 text_chunk 事件
             if (data.event === 'text_chunk') {
               const textChunk = data as TextChunkEvent;
-              // 同时处理 text 和 reasoning_content
+              const text = textChunk.data.text || '';
+              
+              // 解析 text 中的标签（使用状态和缓冲区）
+              const parsed = parseReasoningTags(text, isInReasoningMode, reasoningBuffer, reasoningSentLength);
+              
+              // 更新状态
+              isInReasoningMode = parsed.isInReasoningMode;
+              reasoningBuffer = parsed.reasoningBuffer;
+              reasoningSentLength = parsed.reasoningSentLength;  // 更新已发送长度
+              
+              // 合并解析出的 reasoningContent 和 API 返回的 reasoning_content
+              const reasoningContent = parsed.reasoningContent + (textChunk.data.reasoning_content || '');
+              
+              // 同时处理 text（正常内容）和 reasoningContent（深度思考内容，只包含新增部分）
               addOrUpdateAssistantMessage(
-                textChunk.data.text || '',                    // 正式内容
-                textChunk.data.reasoning_content || '',       // 深度思考内容
-                true                                          // isStreaming
+                parsed.text,              // 正常内容
+                reasoningContent,          // 深度思考内容（只包含新增部分 + API 字段）
+                true                      // isStreaming
               );
             } 
             // 处理 node_finished 事件中的错误
@@ -259,6 +373,9 @@ export const runWorkflowStreaming = async (
     finishStreamingMessage();
     throw error;
   } finally {
+    // 移除：不再在 finally 中发送缓冲区内容
+    // 原因：内容已经在流式过程中通过 parseReasoningTags 返回并发送过了
+    // 如果再次发送会导致重复
     reader.releaseLock();
   }
 };

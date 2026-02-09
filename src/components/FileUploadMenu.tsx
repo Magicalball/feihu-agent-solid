@@ -65,7 +65,6 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
           const { fileId, type } = await uploadFile(file);
           addFileById(fileId, type, file.name);
           props.onFileAdded?.();
-          setIsOpen(false);
           showToast('文件上传成功', 'success', 2000);
         } catch (error) {
           console.error('文件上传失败:', error);
@@ -77,6 +76,8 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
         }
       }
     };
+    // 在打开文件选择对话框之前关闭上传菜单显示框
+    setIsOpen(false);
     input.click();
   };
 

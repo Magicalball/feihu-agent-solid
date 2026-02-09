@@ -159,18 +159,17 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
 
   return (
     <div class="prose prose-sm max-w-full wrap-break-words">
-      {/* 渲染正式内容 */}
-      <Show when={renderedContent()}>
-        <div innerHTML={renderedContent()} />
-      </Show>
-      
-      {/* 渲染深度思考块（如果存在） */}
+      {/* 渲染深度思考块（如果存在）- 放在最上方 */}
       <Show when={hasReasoning()}>
         <ReasoningBlock 
           content={props.reasoningContent!}
           isExpanded={isReasoningExpanded()}
           onToggle={() => setIsReasoningExpanded(!isReasoningExpanded())}
         />
+      </Show>      
+      {/* 渲染正式内容 */}
+      <Show when={renderedContent()}>
+        <div innerHTML={renderedContent()} />
       </Show>
     </div>
   );

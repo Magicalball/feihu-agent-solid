@@ -104,9 +104,9 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             <div class="whitespace-pre-wrap wrap-break-word leading-relaxed">{props.message.content}</div>
           </Show>
         </div>
-        <Show when={props.message.isStreaming}>
+        <Show when={props.message.isStreaming || !props.message.content.trim()}>
           <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
-            正在输入...
+            正在生成...
           </div>
         </Show>
       </div>
