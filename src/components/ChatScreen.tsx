@@ -1,13 +1,15 @@
 import type { Component } from 'solid-js';
-import { createSignal, onMount, Show, createMemo, For } from 'solid-js';
+import { createSignal, onMount, Show, createMemo, For, onCleanup } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
 import HistoryConfirmModal from './HistoryConfirmModal';
 import { getCurrentMessages, showHistoryConfirm } from '../stores/chatStore';
+import SessionSidebar from './SessionSidebar';
+import { initializeSessions } from '../stores/sessionStore';
 import { 
-  agents, 
-  selectAgent, 
+  agents,
+  selectAgent,
   selectedAgent,
   confirmRestoreHistory,
   confirmDeleteHistory,
@@ -17,22 +19,38 @@ import {
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
   const [isAgentModalOpen, setIsAgentModalOpen] = createSignal(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = createSignal(false);
 
   // 检查消息是否存在（响应式）
   const hasMessages = createMemo(() => getCurrentMessages().length > 0);
 
   onMount(() => {
+    // 初始化会话（游客模式）
+    initializeSessions();
+
+    // 响应式：md 及以上默认展开，中小尺寸默认收起（缩到小尺寸）
+    const applyResponsiveDefault = () => {
+      const isMdUp = window.innerWidth >= 768;
+      setIsSidebarCollapsed(!isMdUp);
+    };
+    applyResponsiveDefault();
+    window.addEventListener('resize', applyResponsiveDefault);
+
     setTimeout(() => {
       setIsInputVisible(true);
     }, 100);
+
+    onCleanup(() => {
+      window.removeEventListener('resize', applyResponsiveDefault);
+    });
   });
 
-  const handleLogoClick = () => {
+  const handleAgentSelectClick = () => {
     setIsAgentModalOpen(true);
   };
 
-  const handleAgentSelect = (agentId: string) => {
-    selectAgent(agentId);
+  const handleAgentSelect = async (agentId: string) => {
+    await selectAgent(agentId);
     setIsAgentModalOpen(false);
   };
 
@@ -41,30 +59,13 @@ const ChatScreen: Component = () => {
   };
 
   return (
-    <div class="flex flex-col h-screen bg-[rgb(var(--color-bg-secondary))]">
-      {/* 顶部商标展示区域 - 小屏幕独占一行 (< 1190px) */}
-      <div class="w-full px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5 shrink-0 block min-[1190px]:hidden">
-        <button
-          onClick={handleLogoClick}
-          class="flex items-center gap-2
-                 cursor-pointer hover:opacity-80 transition-opacity duration-150
-                 focus:outline-none focus:ring-2 focus:ring-black/10 focus:ring-offset-2 rounded-lg p-1 -m-1"
-        >
-          <img src="/logo.png" alt="Logo" class="w-7 h-7 sm:w-8 sm:h-8" />
-          <span class="text-base sm:text-lg font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
-        </button>
-      </div>
-
-      {/* 顶部左侧商标展示 - 大屏幕 fixed 定位 (>= 1190px) */}
-      <button
-        onClick={handleLogoClick}
-        class="hidden min-[1190px]:flex fixed top-4 left-4 md:top-5 md:left-6 z-40 items-center gap-2
-               cursor-pointer hover:opacity-80 transition-opacity duration-150
-               focus:outline-none focus:ring-2 focus:ring-black/10 focus:ring-offset-2 rounded-lg p-1 -m-1"
-      >
-        <img src="/logo.png" alt="Logo" class="w-8 h-8" />
-        <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
-      </button>
+    <div class="flex h-screen bg-[rgb(var(--color-bg-secondary))] overflow-hidden">
+      {/* 左侧会话侧边栏（全高度；中小尺寸默认收起为小尺寸） */}
+      <SessionSidebar
+        isCollapsed={isSidebarCollapsed()}
+        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
+        onAgentSelectClick={handleAgentSelectClick}
+      />
 
       {/* Agent 选择弹窗 */}
       <Show when={isAgentModalOpen()}>
@@ -90,10 +91,12 @@ const ChatScreen: Component = () => {
                     class={`bg-white/60 backdrop-blur-sm rounded-xl 
                             p-5 md:p-6 cursor-pointer 
                             hover:bg-white/80
-                            transition-all duration-(--transition-base)
+                            transition-all duration-150 ease
                             hover:scale-[1.01] active:scale-[0.99]
-                            select-none border border-white/30
-                            ${selectedAgent()?.id === agent.id ? 'ring-2 ring-[rgb(var(--color-primary))]' : ''}`}
+                            select-none 
+                            border border-transparent
+                            hover:border-gray-300
+                            ${selectedAgent()?.id === agent.id ? 'ring-2 ring-[rgb(var(--color-primary))] border-[rgb(var(--color-primary))]/30' : ''}`}
                   >
                     <div class="flex items-start gap-4 md:gap-5">
                       <div class="w-12 h-12 md:w-14 md:h-14 bg-white/50 backdrop-blur-sm rounded-xl 
@@ -117,22 +120,25 @@ const ChatScreen: Component = () => {
         </div>
       </Show>
 
-      {/* 当没有消息时显示 "What can I do for you?" */}
-      <Show when={!hasMessages()}>
-        <div class="flex flex-col items-center justify-center flex-1 pb-24 sm:pb-32 md:pb-40 px-3 sm:px-4">
-          <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight">
-            What can I do for you?
-          </h1>
-        </div>
-      </Show>
-      
-      {/* 当有消息时显示消息列表 */}
-      <Show when={hasMessages()}>
-        <MessageList />
-      </Show>
-      
-      {/* 输入栏 - 始终占位，内部元素淡入 */}
-      <ChatInput isVisible={isInputVisible()} />
+      {/* 主内容区域 */}
+      <div class="flex-1 flex flex-col min-w-0">
+        {/* 当没有消息时显示 "What can I do for you?" */}
+        <Show when={!hasMessages()}>
+          <div class="flex flex-col items-center justify-center flex-1 pb-24 sm:pb-32 md:pb-40 px-3 sm:px-4">
+            <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight">
+              What can I do for you?
+            </h1>
+          </div>
+        </Show>
+        
+        {/* 当有消息时显示消息列表 */}
+        <Show when={hasMessages()}>
+          <MessageList />
+        </Show>
+        
+        {/* 输入栏 - 始终占位，内部元素淡入 */}
+        <ChatInput isVisible={isInputVisible()} />
+      </div>
       
       {/* 历史消息确认弹窗 */}
       <HistoryConfirmModal

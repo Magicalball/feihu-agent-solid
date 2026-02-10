@@ -1,16 +1,7 @@
 import { createSignal } from 'solid-js';
 import type { Agent } from '../types/agent';
 import { agents } from '../config';
-import { 
-  switchToAgent, 
-  showHistoryConfirm, 
-  setShowHistoryConfirm, 
-  pendingAgentId, 
-  setPendingAgentId,
-  loadHistoryMessages,
-  clearMessages
-} from './chatStore';
-import { checkHistoryExists, fetchHistoryMessages, deleteHistorySession } from '../services/chatService';
+import { switchToAgent, setShowHistoryConfirm, setPendingAgentId } from './chatStore';
 import { fetchAgentParameters } from '../services/parameterService';
 import { setAppConfig, setIsConfigLoading, setConfigError } from './appConfigStore';
 import { clearFiles } from './fileStore';
@@ -19,24 +10,26 @@ import { showToast } from './toastStore';
 // 当前选中的 Agent
 export const [selectedAgent, setSelectedAgent] = createSignal<Agent | null>(null);
 
-// 是否正在检查历史
-export const [isCheckingHistory, setIsCheckingHistory] = createSignal(false);
+// 注意：历史消息检查已移除，历史消息属于会话而非 Agent
 
 export { agents };
 
 /**
- * 选择 Agent（同时处理配置加载、会话切换和历史检查）
+ * 选择 Agent（仅处理配置加载，不再触发会话切换和历史检查）
+ * 注意：历史消息属于会话，而非 Agent，因此不再检查 Agent 的历史消息
  */
 export const selectAgent = async (agentId: string) => {
   const agent = agents.find(a => a.id === agentId);
   if (!agent) return;
 
-  // 先设置选中的 Agent 和切换会话
+  // 设置选中的 Agent
   setSelectedAgent(agent);
+  
+  // 更新当前使用的 Agent ID（不再清空消息，消息属于会话）
   switchToAgent(agentId);
   
-  // 清除上一个 agent 的文件状态（每个 agent 独立会话，文件不应跨 agent 保留）
-  clearFiles();
+  // 注意：不再清除文件状态，文件状态应属于会话而非 Agent
+  // 文件状态的管理将在后续阶段中调整
 
   // 加载该 Agent 对应的参数配置（每个 Agent 有独立的变量名配置）
   setIsConfigLoading(true);
@@ -53,78 +46,41 @@ export const selectAgent = async (agentId: string) => {
     setIsConfigLoading(false);
   }
 
-  // 检查是否有历史消息
-  setIsCheckingHistory(true);
-  try {
-    const result = await checkHistoryExists(agentId);
-
-    // 如果检查失败，显示错误提示
-    if (result.error) {
-      showToast('获取历史记录失败' + result.error, 'error', 3000);
-      return;
-    }
-
-    // 有历史消息，显示确认弹窗
-    if (result.exists) {
-      setPendingAgentId(agentId);
-      setShowHistoryConfirm(true);
-    }
-  } catch (error) {
-    console.warn('检查历史消息失败:', error);
-    showToast('获取历史记录失败', 'error', 3000);
-  } finally {
-    setIsCheckingHistory(false);
-  }
+  // 注意：不再检查 Agent 的历史消息，因为历史消息属于会话而非 Agent
+  // 会话切换时会自动加载会话的历史消息
 };
 
 /**
- * 确认恢复历史消息
+ * 确认恢复历史消息（已废弃）
+ * 注意：此函数已废弃，历史消息属于会话而非 Agent
+ * 暂时保留以避免破坏现有代码，将在后续阶段移除
  */
 export const confirmRestoreHistory = async () => {
-  const agentId = pendingAgentId();
-  if (!agentId) return;
-  
-  try {
-    const messages = await fetchHistoryMessages(agentId);
-    loadHistoryMessages(messages);
-    // 恢复历史消息时清除文件状态，避免与历史会话混淆
-    clearFiles();
-    showToast('历史消息已恢复', 'success', 2000);
-  } catch (error) {
-    console.error('恢复历史消息失败:', error);
-    showToast('恢复历史消息失败', 'error', 3000);
-  } finally {
-    setShowHistoryConfirm(false);
-    setPendingAgentId(null);
-  }
+  console.warn('confirmRestoreHistory 已废弃，历史消息属于会话而非 Agent');
+  setShowHistoryConfirm(false);
+  setPendingAgentId(null);
+  // 空实现，避免破坏现有代码
 };
 
 /**
- * 拒绝恢复并删除历史消息
+ * 拒绝恢复并删除历史消息（已废弃）
+ * 注意：此函数已废弃，历史消息属于会话而非 Agent
+ * 暂时保留以避免破坏现有代码，将在后续阶段移除
  */
 export const confirmDeleteHistory = async () => {
-  const agentId = pendingAgentId();
-  if (!agentId) return;
-  
-  try {
-    await deleteHistorySession(agentId);
-    clearMessages();
-    // 删除历史消息时清除文件状态，确保会话状态一致
-    clearFiles();
-    showToast('历史消息已删除', 'info', 2000);
-  } catch (error) {
-    console.error('删除历史消息失败:', error);
-    showToast('删除历史消息失败', 'error', 3000);
-  } finally {
-    setShowHistoryConfirm(false);
-    setPendingAgentId(null);
-  }
+  console.warn('confirmDeleteHistory 已废弃，历史消息属于会话而非 Agent');
+  setShowHistoryConfirm(false);
+  setPendingAgentId(null);
+  // 空实现，避免破坏现有代码
 };
 
 /**
- * 关闭历史确认弹窗（不做任何操作）
+ * 关闭历史确认弹窗（已废弃）
+ * 注意：此函数已废弃，历史消息属于会话而非 Agent
+ * 暂时保留以避免破坏现有代码，将在后续阶段移除
  */
 export const closeHistoryConfirm = () => {
+  console.warn('closeHistoryConfirm 已废弃，历史消息属于会话而非 Agent');
   setShowHistoryConfirm(false);
   setPendingAgentId(null);
 };

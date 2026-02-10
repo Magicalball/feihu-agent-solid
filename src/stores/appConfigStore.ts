@@ -24,20 +24,26 @@ export const [configError, setConfigError] = createSignal<string | null>(null);
 
 /**
  * 获取文本输入框的变量名（用于构建 inputs）
+ * 根据 type 字段严格判断：paragraph 或 text-input 类型
  */
 export const getTextInputVariable = (): string | null => {
   const config = getAppConfig();
   if (!config || !config.user_input_form) return null;
   
-  const formItem = config.user_input_form.find(item => 
-    item.paragraph || item['text-input']
+  // 查找 paragraph 类型（验证 type 字段）
+  const paragraphItem = config.user_input_form.find(item => 
+    item.paragraph && item.paragraph.type === 'paragraph'
   );
-  
-  if (formItem?.paragraph) {
-    return formItem.paragraph.variable;
+  if (paragraphItem?.paragraph) {
+    return paragraphItem.paragraph.variable;
   }
-  if (formItem?.['text-input']) {
-    return formItem['text-input'].variable;
+  
+  // 查找 text-input 类型（验证 type 字段）
+  const textInputItem = config.user_input_form.find(item => 
+    item['text-input'] && item['text-input'].type === 'text-input'
+  );
+  if (textInputItem?.['text-input']) {
+    return textInputItem['text-input'].variable;
   }
   
   return null;
@@ -132,13 +138,19 @@ export const getDocumentTransferMethods = (): ('remote_url' | 'local_file')[] =>
 
 /**
  * 获取文件变量名（从 user_input_form 中查找 file 类型）
+ * 根据 type 字段严格判断：file 类型
  */
 export const getFileVariableName = (): string | null => {
   const config = getAppConfig();
   if (!config || !config.user_input_form) return null;
   
-  // 查找 file 类型的表单项（真实 API 使用 file 字段）
-  const fileItem = config.user_input_form.find(item => item.file || item['file_upload']);
+  // 查找 file 类型的表单项（验证 type 字段为 "file"）
+  const fileItem = config.user_input_form.find(item => 
+    (item.file && item.file.type === 'file') || 
+    (item['file_upload'] && item['file_upload'].type === 'file')
+  );
+  
+  // 由于 find 中已经验证了 type === 'file'，这里直接返回 variable
   if (fileItem?.file) {
     return fileItem.file.variable;
   }

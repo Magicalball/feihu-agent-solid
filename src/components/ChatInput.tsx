@@ -2,13 +2,13 @@ import type { Component } from 'solid-js';
 import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from 'solid-js';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
-import { syncChatSession } from '../services/chatService';
 import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage } from '../stores/chatStore';
 import { selectedAgent } from '../stores/agentStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
 import { showToast } from '../stores/toastStore';
+import { syncCurrentSessionMessages } from '../stores/sessionStore';
 import { MAX_INPUT_LENGTH } from '../constants';
 
 interface ChatInputProps {
@@ -42,10 +42,10 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   }));
 
   // 获取文本输入变量名
-  const textInputVariable = createMemo(() => getTextInputVariable() || 'query');
+  const textInputVariable = createMemo(() => getTextInputVariable());
   
   // 获取文件变量名
-  const fileVariableName = createMemo(() => getFileVariableName() || 'files');
+  const fileVariableName = createMemo(() => getFileVariableName());
 
   const getFileChipText = (file: { transfer_method: string; display_name?: string; remote_url?: string; upload_file_id?: string }) => {
     // 优先使用 display_name（本地文件名 / URL）
@@ -70,6 +70,23 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     const agent = selectedAgent();
     if (!agent) return;
 
+    // 检查文本输入变量配置
+    const textVar = textInputVariable();
+    if (!textVar) {
+      showToast('配置错误：未找到文本输入变量配置，请检查 Agent 配置', 'error', 5000);
+      return;
+    }
+
+    // 如果上传了文件，检查文件变量配置
+    const filesSnapshot = [...uploadedFiles()];
+    if (filesSnapshot.length > 0) {
+      const fileVar = fileVariableName();
+      if (!fileVar) {
+        showToast('配置错误：未找到文件变量配置，无法上传文件', 'error', 5000);
+        return;
+      }
+    }
+
     // 创建新的 AbortController 用于取消操作
     const controller = new AbortController();
     setAbortController(controller);
@@ -77,13 +94,12 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     setIsSending(true);
     addUserMessage(content);
     setInput('');
-    const filesSnapshot = [...uploadedFiles()];
 
     try {
       // 使用 service 层构建 inputs（业务数据拼装逻辑下沉）
       const inputs = buildWorkflowInputs(
         content,
-        textInputVariable(),
+        textVar,
         filesSnapshot,
         fileVariableName()
       );
@@ -102,14 +118,10 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       
       await workflowPromise;
       
-      // 响应成功后，同步会话到服务端持久化
-      const agentId = currentAgentId();
-      if (agentId) {
-        const messages = getCurrentMessages();
-        syncChatSession(agentId, messages).catch((err) => {
-          console.warn('会话云端同步失败:', err);
-        });
-      }
+      // 响应成功后，同步当前会话消息到本地存储（游客模式）
+      syncCurrentSessionMessages().catch((err) => {
+        console.warn('会话本地同步失败:', err);
+      });
     } catch (error) {
       // 检查是否为用户取消操作
       if (controller.signal.aborted) {
@@ -159,8 +171,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   });
 
   return (
-    <div class="fixed bottom-0 left-0 right-0 glass-sm
-                border-t border-white/20">
+    <div class="glass-sm border-t border-white/20 shrink-0">
       <div class="max-w-full sm:max-w-[640px] md:max-w-[960px] mx-auto p-3 sm:p-4 md:p-5">
         {/* 上传文件展示：输入框上方的小卡片 */}
         <Show when={uploadedFiles().length > 0 || uploadingFile()}>
@@ -305,7 +316,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
           >
             <button
               onClick={handleSend}
-              disabled={!input().trim()}
+              disabled={!input().trim() || !!uploadingFile()}
               type="button"
               aria-label="发送消息"
               class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center 

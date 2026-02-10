@@ -26,6 +26,20 @@ export const agents: Agent[] = [
     description: '根据规则库为不符合要求的需求文档提供修复建议',
     icon: FiFileText,
     apiPath: '/agents/redoc-advice',
+  },
+  {
+    id: 'agent-doc',
+    title: '多功能问答器',
+    description: '多功能问答器，支持多种问答模式',
+    icon: FiFileText,
+    apiPath: '/agents/agent-doc',
+  },
+  {
+    id: 'agent-editor',
+    title: '文件编辑Agent',
+    description: '文件编辑Agent，针对评审内容进行编辑',
+    icon: FiFolder,
+    apiPath: '/agents/agent-editor',
   }
 ];
 

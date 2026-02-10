@@ -3,10 +3,10 @@ import { createStore, produce } from 'solid-js/store';
 import type { Message } from '../types/message';
 import { MAX_CONTEXT_LENGTH } from '../constants';
 
-// 当前 Agent 的会话存储（只保留当前激活的 Agent 会话）
+// 当前会话的消息存储（不再绑定 agentId）
 const [currentMessages, setCurrentMessages] = createStore<Message[]>([]);
 
-// 当前激活的 Agent ID
+// 当前使用的 Agent ID（会话内可切换，不再绑定会话）
 export const [currentAgentId, setCurrentAgentId] = createSignal<string | null>(null);
 
 // 当前是否正在发送消息
@@ -15,10 +15,14 @@ export const [isSending, setIsSending] = createSignal(false);
 // 上下文是否已截断
 const [isContextTruncatedState, setIsContextTruncatedState] = createSignal(false);
 
-// 是否需要显示历史消息确认弹窗
+// 注意：以下状态已废弃，将在后续阶段移除
+// 历史消息确认弹窗应属于会话管理，而非 Agent 管理
+// 暂时保留以避免破坏现有代码
+
+// 是否需要显示历史消息确认弹窗（废弃）
 export const [showHistoryConfirm, setShowHistoryConfirm] = createSignal(false);
 
-// 待切换的目标 Agent ID（用于弹窗确认后切换）
+// 待切换的目标 Agent ID（废弃）
 export const [pendingAgentId, setPendingAgentId] = createSignal<string | null>(null);
 
 /**
@@ -44,18 +48,12 @@ const clearCurrentSession = () => {
 };
 
 /**
- * 切换到指定 Agent 的会话
- * 注意：此函数仅负责内存切换，历史检查逻辑在 agentStore 中处理
+ * 切换到指定 Agent
+ * 注意：此函数仅更新当前使用的 Agent ID，不再清空消息（消息属于会话，而非 Agent）
  */
 export const switchToAgent = (agentId: string) => {
-  const prevAgentId = currentAgentId();
-  
-  // 如果切换到不同的 Agent，清空前一个 Agent 的内存
-  if (prevAgentId && prevAgentId !== agentId) {
-    clearCurrentSession();
-  }
-  
   setCurrentAgentId(agentId);
+  // 不再清空消息，消息属于会话而非 Agent
 };
 
 /**
@@ -74,6 +72,11 @@ export const loadHistoryMessages = (messages: Message[]) => {
 };
 
 /**
+ * 加载会话消息（别名，用于语义清晰）
+ */
+export const loadSessionMessages = loadHistoryMessages;
+
+/**
  * 检查并截断上下文（保留最近的消息）
  */
 const truncateContextIfNeeded = () => {
@@ -89,13 +92,14 @@ const truncateContextIfNeeded = () => {
 // 添加用户消息
 export const addUserMessage = (content: string) => {
   const agentId = currentAgentId();
-  if (!agentId) return '';
+  // 不再要求必须有 agentId，因为消息属于会话而非 Agent
   
   const newMessage: Message = {
     id: `user-${Date.now()}`,
     role: 'user',
     content,
     timestamp: Date.now(),
+    agentId: agentId || undefined, // 可选：记录消息来源的 Agent ID
   };
   
   setCurrentMessages(produce((draft) => {
@@ -112,7 +116,7 @@ export const addOrUpdateAssistantMessage = (
   isStreaming = false
 ) => {
   const agentId = currentAgentId();
-  if (!agentId) return;
+  // 不再要求必须有 agentId，因为消息属于会话而非 Agent
   
   const lastMessage = currentMessages[currentMessages.length - 1];
   
@@ -136,6 +140,7 @@ export const addOrUpdateAssistantMessage = (
       reasoningContent: reasoningContent || undefined,  // 只有非空时才设置
       timestamp: Date.now(),
       isStreaming,
+      agentId: agentId || undefined, // 可选：记录消息来源的 Agent ID
     };
     setCurrentMessages(produce((draft) => {
       draft.push(newMessage);
