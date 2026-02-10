@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createSignal, onMount, Show, createMemo, For, onCleanup } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { FiX } from 'solid-icons/fi';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
 import HistoryConfirmModal from './HistoryConfirmModal';
@@ -80,9 +81,26 @@ const ChatScreen: Component = () => {
             class="glass-sm rounded-2xl p-6 md:p-8 max-w-2xl w-full pointer-events-auto animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 class="text-xl md:text-2xl font-semibold text-[rgb(var(--color-text-primary))] mb-6 md:mb-8 text-center">
-              请选择 Agent
-            </h2>
+            <div class="flex items-center justify-between mb-6 md:mb-8">
+              <h2 class="text-xl md:text-2xl font-semibold text-[rgb(var(--color-text-primary))]">
+                请选择 Agent
+              </h2>
+              <button
+                type="button"
+                onClick={(e) => {
+                  handleBackdropClick();
+                  e.currentTarget.blur();
+                }}
+                class="w-8 h-8 rounded-lg flex items-center justify-center
+                       text-[rgb(var(--color-text-secondary))]
+                       hover:bg-white/20 active:bg-white/30
+                       transition-all duration-150 ease
+                       focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
+                aria-label="关闭"
+              >
+                <FiX class="w-5 h-5" />
+              </button>
+            </div>
             <div class="grid grid-cols-1 gap-4 md:gap-5">
               <For each={agents}>
                 {(agent) => (
