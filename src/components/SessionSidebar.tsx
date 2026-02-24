@@ -551,7 +551,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         ${props.isCollapsed ? 'w-20' : 'w-[300px]'}
         ${props.isSmallScreen && !props.isCollapsed 
           ? 'fixed left-0 top-0 z-50' 
-          : 'relative'
+          : 'relative z-10'
         }
       `}
     >
