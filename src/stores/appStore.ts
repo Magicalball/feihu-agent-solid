@@ -3,17 +3,12 @@ import type { UserProfile } from '../types/auth';
 import { getStoredProfile } from '../services/authService';
 
 // 应用页面状态：含独立登录页（设计文档 3.1）
-export type AppPage = 'welcome' | 'login' | 'agent-select' | 'chat';
+export type AppPage = 'welcome' | 'login' | 'chat';
 
 export const [currentPage, setCurrentPage] = createSignal<AppPage>('welcome');
 
 /** 当前用户信息（用于 UI 展示），与 authService 持久化同步 */
 export const [userProfile, setUserProfile] = createSignal<UserProfile | null>(getStoredProfile());
-
-// 切换到 Agent 选择页面
-export const showAgentSelector = () => {
-  setCurrentPage('agent-select');
-};
 
 // 切换到聊天页面
 export const showChat = () => {

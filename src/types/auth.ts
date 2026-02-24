@@ -10,6 +10,8 @@ export interface UserProfile {
   permissions?: string[];
   lastLoginTime?: string;
   createdAt?: string;
+  /** 是否须在登录后修改密码（如忘记密码重置后） */
+  mustChangePassword?: boolean;
 }
 
 export interface LoginCredentials {
@@ -30,6 +32,8 @@ export interface LoginResponseData {
   tokenType: string;
   expiresIn: number;
   user: UserProfile;
+  /** 是否须在登录后修改密码 */
+  mustChangePassword?: boolean;
 }
 
 export interface RefreshResponseData {

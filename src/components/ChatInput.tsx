@@ -1,9 +1,10 @@
 import type { Component } from 'solid-js';
 import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
 import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage } from '../stores/chatStore';
-import { selectedAgent } from '../stores/agentStore';
+import { selectedAgent, clearSelectedAgent } from '../stores/agentStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
@@ -13,6 +14,8 @@ import { MAX_INPUT_LENGTH } from '../constants';
 
 interface ChatInputProps {
   isVisible?: boolean;
+  /** 无 Agent 时点击「选择 Agent」按钮触发，用于打开 Agent 选择弹窗 */
+  onOpenAgentSelect?: () => void;
 }
 
 const ChatInput: Component<ChatInputProps> = (props) => {
@@ -176,7 +179,6 @@ const ChatInput: Component<ChatInputProps> = (props) => {
         {/* 上传文件展示：输入框上方的小卡片 */}
         <Show when={uploadedFiles().length > 0 || uploadingFile()}>
           <div class="flex flex-wrap gap-2 mb-3">
-            {/* 显示正在上传的文件 */}
             <Show when={uploadingFile()}>
               <div
                 class="inline-flex items-center max-w-full
@@ -195,7 +197,6 @@ const ChatInput: Component<ChatInputProps> = (props) => {
                 </span>
               </div>
             </Show>
-            {/* 显示已上传的文件 */}
             <For each={uploadedFiles()}>
               {(file, index) => (
                 <div
@@ -253,39 +254,92 @@ const ChatInput: Component<ChatInputProps> = (props) => {
 
         <div class={`flex items-center gap-2 sm:gap-3 md:gap-4 transition-opacity duration-300 ease-out ${fadeInClass()}`}>
           <FileUploadMenu />
-          <div class="flex-1 relative">
-            <textarea
-              ref={setTextareaRef}
-              value={input()}
-              onInput={(e) => handleInputChange(e.currentTarget.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="输入您的问题..."
-              maxLength={MAX_INPUT_LENGTH}
-              class={`w-full px-3 py-2.5 sm:px-4 sm:py-3 pr-10 sm:pr-12 
-                     border rounded-xl sm:rounded-2xl
-                     bg-white/80 backdrop-blur-md
-                     text-[rgb(var(--color-text-primary))] 
-                     placeholder:text-[rgb(var(--color-text-tertiary))]
-                     resize-none
-                     text-sm sm:text-base
-                     shadow-sm
-                     focus:outline-none focus:ring-2 focus:ring-black/10 
-                     focus:border-white/50
-                     transition-all duration-150 ease
-                     ${isOverLimit() ? 'border-red-400' : 'border-white/30'}`}
-              style={{
-                'min-height': '48px',
-                'max-height': '200px',
-              }}
-              rows="1"
-            />
-            {/* 字数统计 - 仅在接近限制时显示 */}
-            <Show when={input().length > MAX_INPUT_LENGTH * 0.8}>
-              <div class={`absolute bottom-1 right-2 sm:right-3 text-xs ${isOverLimit() ? 'text-red-500' : 'text-[rgb(var(--color-text-tertiary))]'}`}>
-                {input().length}/{MAX_INPUT_LENGTH}
+          {/* 中间为输入框：无 Agent 时为「选择 Agent」按钮，有 Agent 时为输入区 + 内部下方 Agent 名称行 */}
+          <Show
+            when={selectedAgent()}
+            fallback={
+              <button
+                type="button"
+                onClick={(e) => {
+                  props.onOpenAgentSelect?.();
+                  (e.currentTarget as HTMLButtonElement).blur();
+                }}
+                class="flex-1 min-h-[48px] px-3 py-2.5 sm:px-4 sm:py-3
+                       border border-[rgb(var(--color-border))] rounded-xl sm:rounded-2xl
+                       bg-white/60 backdrop-blur-sm
+                       text-[rgb(var(--color-text-primary))] text-sm sm:text-base text-center
+                       hover:bg-white/80 hover:border-[rgb(var(--color-border-hover))]
+                       active:bg-white/90 active:scale-[0.99]
+                       focus:outline-none focus:ring-2 focus:ring-black/10
+                       transition-all duration-150 ease cursor-pointer"
+                aria-label="点击我选择agent"
+              >
+                点击我选择agent
+              </button>
+            }
+          >
+            {/* 输入框容器：上方输入区，下方内部为 Agent 名称行 */}
+            <div class="flex-1 flex flex-col min-h-[48px] border border-white/30 rounded-xl sm:rounded-2xl bg-white/80 backdrop-blur-md shadow-sm overflow-hidden">
+              <div class="flex-1 relative min-h-0">
+                <textarea
+                  ref={setTextareaRef}
+                  value={input()}
+                  onInput={(e) => handleInputChange(e.currentTarget.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="输入您的问题..."
+                  maxLength={MAX_INPUT_LENGTH}
+                  class={`w-full h-full min-h-[48px] px-3 py-2.5 sm:px-4 sm:py-3 pr-10 sm:pr-12 
+                         border-0 bg-transparent
+                         text-[rgb(var(--color-text-primary))] 
+                         placeholder:text-[rgb(var(--color-text-tertiary))]
+                         resize-none
+                         text-sm sm:text-base
+                         focus:outline-none focus:ring-0
+                         transition-all duration-150 ease
+                         ${isOverLimit() ? 'text-red-500' : ''}`}
+                  style={{
+                    'max-height': '200px',
+                  }}
+                  rows="1"
+                />
+                <Show when={input().length > MAX_INPUT_LENGTH * 0.8}>
+                  <div class={`absolute bottom-1 right-2 sm:right-3 text-xs ${isOverLimit() ? 'text-red-500' : 'text-[rgb(var(--color-text-tertiary))]'}`}>
+                    {input().length}/{MAX_INPUT_LENGTH}
+                  </div>
+                </Show>
               </div>
-            </Show>
-          </div>
+              {/* 输入框内部下方：当前 Agent 名称（带边框与灰色半透明背景，悬停加深）；悬停行时左侧显示 X 关闭 */}
+              <div class="group shrink-0 border-t border-white/20 px-3 py-2 flex items-center gap-2 min-h-0">
+                <button
+                  type="button"
+                  aria-label="取消选择 Agent"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearSelectedAgent();
+                  }}
+                  class="flex items-center justify-center w-5 h-5 rounded-full shrink-0
+                         text-[rgb(var(--color-text-secondary))]
+                         opacity-0 group-hover:opacity-100
+                         hover:bg-white/70 hover:text-[rgb(var(--color-text-primary))]
+                         transition-all duration-150 ease
+                         focus:outline-none focus:ring-2 focus:ring-black/10"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+                <span class="inline-flex items-center gap-2 px-2 py-1 rounded-md
+                            border border-[rgb(var(--color-border))]
+                            bg-black/10 hover:bg-black/15
+                            text-sm text-[rgb(var(--color-text-primary))]
+                            transition-colors duration-150 ease">
+                  <Dynamic component={selectedAgent()!.icon} class="w-4 h-4 text-[rgb(var(--color-text-secondary))] shrink-0" />
+                  <span class="truncate max-w-[180px] sm:max-w-[240px]">{selectedAgent()!.title}</span>
+                </span>
+              </div>
+            </div>
+          </Show>
           <Show
             when={!isSending()}
             fallback={

@@ -16,7 +16,7 @@ const App: Component = () => {
     if (getAccessToken()) {
       checkAuth().then((result) => {
         if (result.loggedIn) {
-          setCurrentPage('agent-select');
+          setCurrentPage('chat');
           setUserProfile(getStoredProfile());
         } else {
           setUserProfile(null);
@@ -24,7 +24,7 @@ const App: Component = () => {
         }
       });
     } else {
-      setCurrentPage('agent-select');
+      setCurrentPage('chat');
       setUserProfile(null);
     }
   });
@@ -34,7 +34,7 @@ const App: Component = () => {
       <Show when={currentPage() === 'login'}>
         <LoginPage />
       </Show>
-      <Show when={currentPage() === 'welcome' || currentPage() === 'agent-select'}>
+      <Show when={currentPage() === 'welcome'}>
         <WelcomeScreen />
       </Show>
       <Show when={currentPage() === 'chat'}>

@@ -2,14 +2,17 @@
 // 包含会话列表、新建会话按钮、用户信息区域
 
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, Show, For } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
-import { FiX, FiPlus, FiLogIn, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
+import { createMemo, createSignal, Show, For, createEffect, onCleanup } from 'solid-js';
+import { Dynamic, Portal } from 'solid-js/web';
+import { FiX, FiPlus, FiLogIn, FiLogOut, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
 import { VsLayoutSidebarLeft } from 'solid-icons/vs';
 import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isAuthenticated, isSessionLoading } from '../stores/sessionStore';
 import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
+import { showLogin, userProfile, setUserProfile } from '../stores/appStore';
+import { logout } from '../services/authService';
 import type { Session } from '../types/session';
+import type { UserProfile } from '../types/auth';
 
 interface SessionSidebarProps {
   isCollapsed: boolean;
@@ -193,26 +196,224 @@ const GuestUserInfo: Component<GuestUserInfoProps> = (props) => {
   );
 };
 
-//登录模式用户信息组件（内联，暂不实现，预留接口）
+// 与对话中用户头像一致的默认头像（未上传时使用）
+const DefaultUserAvatar: Component<{ class?: string }> = (p) => (
+  <div
+    class={`rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-[rgb(var(--color-primary))] ${p.class ?? 'w-10 h-10'}`}
+  >
+    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+      <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" />
+    </svg>
+  </div>
+);
+
+// 登录模式用户信息组件：展开态为 [头像|昵称+邮箱|登出图标]；收起态为头像按钮；点击头像均弹出同一列表
 interface AuthenticatedUserInfoProps {
   isCollapsed: boolean;
+  profile: UserProfile;
+  onLogout: () => void;
+  onSettings?: () => void;
 }
 
+const avatarButtonClass = (popoverOpen: boolean) =>
+  `w-10 h-10 rounded-full flex items-center justify-center shrink-0 overflow-hidden
+   border border-white/20
+   hover:opacity-90 active:scale-95
+   transition-all duration-150 ease
+   focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2
+   ${popoverOpen ? 'ring-2 ring-[rgb(var(--color-primary))]/50 ring-offset-2 ring-offset-transparent' : ''}`;
+
 const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => {
-  // 暂不实现，预留接口
+  const [popoverOpen, setPopoverOpen] = createSignal(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = createSignal(false);
+  const [containerEl, setContainerEl] = createSignal<HTMLElement | null>(null);
+  const displayName = () => props.profile.nickname || props.profile.username;
+
+  const requestLogout = () => {
+    setPopoverOpen(false);
+    setLogoutConfirmOpen(true);
+  };
+
+  const confirmLogout = () => {
+    setLogoutConfirmOpen(false);
+    props.onLogout();
+  };
+
+  // 点击外部关闭：用 document 捕获阶段监听，避免受侧边栏 stacking context 影响
+  createEffect(() => {
+    if (!popoverOpen()) return;
+    const el = containerEl();
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (el && target && !el.contains(target)) setPopoverOpen(false);
+    };
+    const t = setTimeout(() => document.addEventListener('click', handler, true), 0);
+    onCleanup(() => {
+      clearTimeout(t);
+      document.removeEventListener('click', handler, true);
+    });
+  });
+
+  const AvatarButton: Component = () => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setPopoverOpen((o) => !o);
+        e.currentTarget.blur();
+      }}
+      class={avatarButtonClass(popoverOpen())}
+      aria-label="用户菜单"
+      aria-expanded={popoverOpen()}
+    >
+      <Show
+        when={props.profile.avatarUrl}
+        fallback={<DefaultUserAvatar class="w-10 h-10" />}
+      >
+        <img src={props.profile.avatarUrl!} alt="" class="w-full h-full object-cover" />
+      </Show>
+    </button>
+  );
+
   return (
-    <div class="px-4 py-3">
+    <div ref={setContainerEl} class="w-full flex items-center px-4 py-3 gap-3 relative">
+      {/* 展开态：左侧头像 | 中间昵称+邮箱上下排 | 右侧登出图标 */}
       <Show when={!props.isCollapsed}>
-        <div class="text-sm text-[rgb(var(--color-text-secondary))]">
-          登录模式（待实现）
+        <AvatarButton />
+        <div class="flex-1 min-w-0 flex flex-col justify-center">
+          <div class="text-sm font-medium text-[rgb(var(--color-text-primary))] truncate leading-tight">
+            {displayName()}
+          </div>
+          <div class="text-xs text-[rgb(var(--color-text-secondary))] truncate leading-tight mt-0.5">
+            {props.profile.email}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            requestLogout();
+            e.currentTarget.blur();
+          }}
+          class="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center
+                 text-[rgb(var(--color-text-secondary))] hover:text-[rgb(var(--color-primary))]
+                 hover:bg-white/10 active:bg-white/20
+                 transition-all duration-150 ease
+                 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
+          aria-label="登出"
+        >
+          <FiLogOut class="w-5 h-5" />
+        </button>
+      </Show>
+      {/* 收起态：仅头像，点击逻辑与展开态一致 */}
+      <Show when={props.isCollapsed}>
+        <div class="flex justify-center w-full">
+          <AvatarButton />
         </div>
       </Show>
-      <Show when={props.isCollapsed}>
-        <div class="w-10 h-10 rounded-full bg-white/50 backdrop-blur-sm 
-                    flex items-center justify-center 
-                    border border-white/20">
-          <div class="w-6 h-6 rounded-full bg-[rgb(var(--color-text-secondary))]"></div>
+
+      {/* 弹出层：宽度与侧边栏展开一致 300px，左对齐侧边栏，位于头像上方；点击外部关闭由 document 捕获监听处理 */}
+      <Show when={popoverOpen()}>
+        <div
+          class="absolute bottom-full left-0 mb-2 w-[300px] z-50
+                 glass-sm rounded-xl border border-white/20 shadow-lg overflow-hidden
+                 animate-fade-in"
+          role="dialog"
+          aria-label="用户菜单"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div class="p-4 border-b border-white/10 flex items-center gap-3">
+            <Show
+              when={props.profile.avatarUrl}
+              fallback={<DefaultUserAvatar class="w-12 h-12" />}
+            >
+              <img src={props.profile.avatarUrl!} alt="" class="w-12 h-12 rounded-full object-cover shrink-0" />
+            </Show>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-medium text-[rgb(var(--color-text-primary))] truncate">
+                {displayName()}
+              </div>
+              <div class="text-xs text-[rgb(var(--color-text-secondary))] truncate">
+                {props.profile.email}
+              </div>
+            </div>
+          </div>
+          <div class="py-1 px-2">
+            <Show when={typeof props.onSettings === 'function'}>
+              <button
+                type="button"
+                onClick={() => {
+                  props.onSettings?.();
+                  setPopoverOpen(false);
+                }}
+                class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
+                       rounded-lg cursor-pointer
+                       hover:bg-[rgba(0,0,0,0.06)] active:bg-[rgba(0,0,0,0.1)]
+                       transition-colors duration-150 ease
+                       focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
+              >
+                设置
+              </button>
+            </Show>
+            <button
+              type="button"
+              onClick={requestLogout}
+              class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
+                     rounded-lg cursor-pointer
+                     hover:bg-[rgba(0,0,0,0.06)] hover:text-[rgb(var(--color-primary))]
+                     active:bg-[rgba(0,0,0,0.1)]
+                     transition-colors duration-150 ease
+                     focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
+            >
+              登出
+            </button>
+          </div>
         </div>
+      </Show>
+
+      {/* 登出二次确认：Portal 到 body，避免侧边栏 backdrop-filter 导致 fixed 被限制在 80px 内 */}
+      <Show when={logoutConfirmOpen()}>
+        <Portal>
+          <div
+            class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
+            onClick={() => setLogoutConfirmOpen(false)}
+          />
+          <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+            <div
+              class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">
+                确定要退出登录？
+              </h3>
+              <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5">
+                退出后需重新登录方可使用已登录功能。
+              </p>
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLogoutConfirmOpen(false)}
+                  class="px-4 py-2 rounded-xl bg-white/60 hover:bg-white/80 border border-white/30
+                         text-sm text-[rgb(var(--color-text-primary))]
+                         transition-all duration-150 ease
+                         focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmLogout}
+                  class="px-4 py-2 rounded-xl bg-[rgb(var(--color-primary))] hover:bg-[rgb(var(--color-primary-hover))]
+                         text-sm text-white font-semibold
+                         transition-all duration-150 ease
+                         focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
+                >
+                  确定
+                </button>
+              </div>
+            </div>
+          </div>
+        </Portal>
       </Show>
     </div>
   );
@@ -324,8 +525,13 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   };
 
   const handleLogin = () => {
-    // 打开登录/注册弹窗或跳转（暂不实现）
-    showToast('登录功能待实现', 'info', 2000);
+    showLogin();
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setUserProfile(null);
+    showLogin();
   };
 
   // Agent选择相关事件处理
@@ -571,10 +777,10 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         </For>
       </div>
       
-      {/* 底部用户信息区域 */}
-      <div class="shrink-0 border-t border-white/10">
+      {/* 底部用户信息区域：顶部分割边框区分与上方内容 */}
+      <div class="shrink-0 border-t border-[rgba(0,0,0,0.08)]">
         <Show 
-          when={isAuthenticated()}
+          when={userProfile()}
           fallback={
             <GuestUserInfo 
               isCollapsed={props.isCollapsed}
@@ -582,9 +788,14 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
             />
           }
         >
-          <AuthenticatedUserInfo 
-            isCollapsed={props.isCollapsed}
-          />
+          {(profile) => (
+            <AuthenticatedUserInfo 
+              isCollapsed={props.isCollapsed}
+              profile={profile()}
+              onLogout={handleLogout}
+              onSettings={() => showToast('设置功能待实现', 'info', 2000)}
+            />
+          )}
         </Show>
       </div>
 

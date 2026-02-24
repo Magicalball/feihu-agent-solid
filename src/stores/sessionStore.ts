@@ -17,9 +17,7 @@ import {
 } from '../services/sessionService';
 import { loadSessionMessages, getCurrentMessages } from './chatStore';
 import { showToast } from './toastStore';
-
-// 用户认证状态（未来扩展，当前默认为游客模式）
-export const [isAuthenticated, setIsAuthenticated] = createSignal<boolean>(false);
+import { userProfile } from './appStore';
 
 // 会话列表
 export const [sessions, setSessions] = createStore<Session[]>([]);
@@ -33,8 +31,11 @@ export const currentSession = createMemo(() => {
   return id ? sessions.find(s => s.id === id) : null;
 });
 
-// 是否为游客模式（计算属性）
-export const isGuestMode = createMemo(() => !isAuthenticated());
+// 是否为游客模式：与登录状态一致（无 userProfile 即为游客）
+export const isGuestMode = createMemo(() => !userProfile());
+
+/** @deprecated 请使用 !isGuestMode() 或 appStore.userProfile；保留仅为兼容 */
+export const isAuthenticated = createMemo(() => !!userProfile());
 
 // 会话操作加载状态
 export const [isSessionLoading, setIsSessionLoading] = createSignal(false);

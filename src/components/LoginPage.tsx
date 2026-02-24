@@ -1,17 +1,21 @@
 /**
- * 独立登录/注册页（设计文档 3.1、6）。仅负责 UI 与用户输入；
+ * 独立登录/注册页。仅负责 UI 与用户输入；
  * 认证与跳转由 authService、appStore 完成。
  */
 import type { Component } from 'solid-js';
 import { createSignal, Show } from 'solid-js';
-import { showAgentSelector, setUserProfile } from '../stores/appStore';
+import { Portal } from 'solid-js/web';
+import { showChat, setUserProfile, userProfile } from '../stores/appStore';
 import {
   login,
   register,
   validatePassword,
   setHasStarted,
+  forgotPassword,
+  changePassword,
 } from '../services/authService';
 import type { LoginCredentials, RegisterPayload } from '../types/auth';
+import { showToast } from '../stores/toastStore';
 
 type FormMode = 'login' | 'register';
 
@@ -28,9 +32,37 @@ const LoginPage: Component = () => {
   const [email, setEmail] = createSignal('');
   const [nickname, setNickname] = createSignal('');
 
+  // 忘记密码：二次确认 → 输入邮箱
+  const [showForgotConfirm, setShowForgotConfirm] = createSignal(false);
+  const [showForgotEmail, setShowForgotEmail] = createSignal(false);
+  const [forgotEmailValue, setForgotEmailValue] = createSignal('');
+  const [forgotLoading, setForgotLoading] = createSignal(false);
+  const [forgotError, setForgotError] = createSignal<string | null>(null);
+
+  // 登录后须修改密码弹窗（如忘记密码重置后）
+  const [showChangePasswordModal, setShowChangePasswordModal] = createSignal(false);
+  const [changePwdOld, setChangePwdOld] = createSignal('');
+  const [changePwdNew, setChangePwdNew] = createSignal('');
+  const [changePwdConfirm, setChangePwdConfirm] = createSignal('');
+  const [changePwdError, setChangePwdError] = createSignal<string | null>(null);
+  const [changePwdLoading, setChangePwdLoading] = createSignal(false);
+
   const clearFormState = () => {
     setError(null);
     setLockedUntil(null);
+  };
+
+  const clearInputs = () => {
+    setUsername('');
+    setPassword('');
+    setEmail('');
+    setNickname('');
+  };
+
+  const switchMode = (newMode: FormMode) => {
+    setMode(newMode);
+    clearFormState();
+    clearInputs();
   };
 
   const handleLogin = async (e: Event) => {
@@ -52,7 +84,15 @@ const LoginPage: Component = () => {
       const user = await login({ username: u, password: p } as LoginCredentials);
       setUserProfile(user);
       setHasStarted();
-      showAgentSelector();
+      if (user.mustChangePassword) {
+        setChangePwdOld(p);
+        setChangePwdNew('');
+        setChangePwdConfirm('');
+        setChangePwdError(null);
+        setShowChangePasswordModal(true);
+      } else {
+        showChat();
+      }
     } catch (err: unknown) {
       const ex = err as Error & { code?: number; data?: { lockedUntil?: string } };
       setError(ex.message || '登录失败');
@@ -101,7 +141,84 @@ const LoginPage: Component = () => {
 
   const handleGuestContinue = () => {
     setHasStarted();
-    showAgentSelector();
+    showChat();
+  };
+
+  const openForgotConfirm = () => setShowForgotConfirm(true);
+  const closeForgotConfirm = () => setShowForgotConfirm(false);
+  const onForgotConfirmOk = () => {
+    closeForgotConfirm();
+    setForgotEmailValue('');
+    setForgotError(null);
+    setShowForgotEmail(true);
+  };
+
+  const closeForgotEmail = () => {
+    setShowForgotEmail(false);
+    setForgotEmailValue('');
+    setForgotError(null);
+  };
+  const submitForgotPassword = async (e: Event) => {
+    e.preventDefault();
+    const em = forgotEmailValue().trim();
+    if (!em) {
+      setForgotError('请输入注册邮箱');
+      return;
+    }
+    setForgotError(null);
+    setForgotLoading(true);
+    try {
+      const message = await forgotPassword(em);
+      showToast(message, 'info', 5000);
+      closeForgotEmail();
+    } catch (err: unknown) {
+      setForgotError((err as Error).message || '提交失败');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const closeChangePasswordModal = () => {
+    setShowChangePasswordModal(false);
+    setChangePwdOld('');
+    setChangePwdNew('');
+    setChangePwdConfirm('');
+    setChangePwdError(null);
+    showChat();
+  };
+
+  const submitChangePassword = async (e: Event) => {
+    e.preventDefault();
+    setChangePwdError(null);
+    const oldP = changePwdOld();
+    const newP = changePwdNew();
+    const confirmP = changePwdConfirm();
+    if (!oldP || !newP || !confirmP) {
+      setChangePwdError('请填写当前密码、新密码和确认密码');
+      return;
+    }
+    if (newP !== confirmP) {
+      setChangePwdError('两次输入的新密码不一致');
+      return;
+    }
+    const username = (userProfile()?.username ?? '').trim();
+    const pwdErr = validatePassword(newP, username);
+    if (pwdErr) {
+      setChangePwdError(pwdErr);
+      return;
+    }
+    setChangePwdLoading(true);
+    try {
+      await changePassword(oldP, newP);
+      const profile = userProfile();
+      if (profile) setUserProfile({ ...profile, mustChangePassword: false });
+      showToast('密码已修改', 'success', 2000);
+      closeChangePasswordModal();
+    } catch (err: unknown) {
+      setChangePwdError((err as Error).message || '修改失败');
+    } finally {
+      setChangePwdLoading(false);
+    }
   };
 
   return (
@@ -120,7 +237,7 @@ const LoginPage: Component = () => {
                 ? 'bg-[rgb(var(--color-primary))] text-white'
                 : 'text-[rgb(var(--color-text-secondary))] hover:bg-white/50'
             }`}
-            onClick={() => { setMode('login'); clearFormState(); }}
+            onClick={() => switchMode('login')}
           >
             登录
           </button>
@@ -131,7 +248,7 @@ const LoginPage: Component = () => {
                 ? 'bg-[rgb(var(--color-primary))] text-white'
                 : 'text-[rgb(var(--color-text-secondary))] hover:bg-white/50'
             }`}
-            onClick={() => { setMode('register'); clearFormState(); }}
+            onClick={() => switchMode('register')}
           >
             注册
           </button>
@@ -170,7 +287,7 @@ const LoginPage: Component = () => {
               />
               <input
                 type="password"
-                placeholder="密码（至少 8 位，非纯数字）"
+                placeholder="密码（至少 6 位）"
                 class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))]"
                 value={password()}
                 onInput={(e) => setPassword(e.currentTarget.value)}
@@ -211,6 +328,15 @@ const LoginPage: Component = () => {
               onInput={(e) => setPassword(e.currentTarget.value)}
               autocomplete="current-password"
             />
+            <div class="-mt-1 text-left">
+              <button
+                type="button"
+                class="text-sm text-[rgb(var(--color-text-tertiary))] hover:text-[rgb(var(--color-text-secondary))] active:text-[rgb(var(--color-text-primary))] hover:underline transition-colors duration-150 focus:outline-none"
+                onClick={openForgotConfirm}
+              >
+                忘记密码
+              </button>
+            </div>
             <button
               type="submit"
               disabled={loading()}
@@ -221,17 +347,184 @@ const LoginPage: Component = () => {
           </form>
         </Show>
 
+        {/* 忘记密码：二次确认弹窗（Portal 到 body，模糊整个页面） */}
+        <Show when={showForgotConfirm()}>
+          <Portal>
+            <div
+              class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
+              onClick={closeForgotConfirm}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="forgot-confirm-title"
+            />
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <div
+                class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in shadow-lg"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <h3 id="forgot-confirm-title" class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-3">
+                  忘记密码
+                </h3>
+                <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5 leading-relaxed">
+                  确定要申请重置密码吗？提交后将把该账号密码重置为临时密码，请使用注册邮箱和临时密码 <strong class="font-semibold text-[rgb(var(--color-text-primary))]">111111</strong> 登录，并在登录后按提示修改密码。
+                </p>
+                <div class="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    class="px-4 py-2 rounded-xl text-sm font-medium text-[rgb(var(--color-text-secondary))] hover:bg-white/50 transition-colors"
+                    onClick={closeForgotConfirm}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    class="px-4 py-2 rounded-xl text-sm font-medium bg-[rgb(var(--color-primary))] text-white hover:bg-[rgb(var(--color-primary-hover))] transition-colors"
+                    onClick={onForgotConfirmOk}
+                  >
+                    确定
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Portal>
+        </Show>
+
+        {/* 忘记密码：输入邮箱弹窗（Portal 到 body，模糊整个页面） */}
+        <Show when={showForgotEmail()}>
+          <Portal>
+            <div
+              class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
+              onClick={closeForgotEmail}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="forgot-email-title"
+            />
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <form
+                class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in shadow-lg"
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={submitForgotPassword}
+              >
+                <h3 id="forgot-email-title" class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-3">
+                  输入注册邮箱
+                </h3>
+                <input
+                  type="email"
+                  placeholder="注册时使用的邮箱"
+                  class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))] text-[rgb(var(--color-text-primary))] placeholder:text-[rgb(var(--color-text-tertiary))] mb-3"
+                  value={forgotEmailValue()}
+                  onInput={(e) => setForgotEmailValue(e.currentTarget.value)}
+                  autocomplete="email"
+                  disabled={forgotLoading()}
+                />
+                <Show when={forgotError()}>
+                  <p class="text-sm text-red-600 mb-3" role="alert">{forgotError()}</p>
+                </Show>
+                <div class="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    class="px-4 py-2 rounded-xl text-sm font-medium text-[rgb(var(--color-text-secondary))] hover:bg-white/50 transition-colors"
+                    onClick={closeForgotEmail}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={forgotLoading()}
+                    class="px-4 py-2 rounded-xl text-sm font-medium bg-[rgb(var(--color-primary))] text-white hover:bg-[rgb(var(--color-primary-hover))] disabled:opacity-60 transition-colors"
+                  >
+                    {forgotLoading() ? '提交中…' : '提交'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </Portal>
+        </Show>
+
+        {/* 登录后须修改密码弹窗（Portal 到 body） */}
+        <Show when={showChangePasswordModal()}>
+          <Portal>
+            <div
+              class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
+              onClick={closeChangePasswordModal}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="change-password-title"
+            />
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <form
+                class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in shadow-lg"
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={submitChangePassword}
+              >
+                <h3 id="change-password-title" class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-3">
+                  修改密码
+                </h3>
+                <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-4">
+                  检测到您使用临时密码登录，请设置新密码。
+                </p>
+                <input
+                  type="password"
+                  placeholder="当前密码"
+                  class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))] text-[rgb(var(--color-text-primary))] placeholder:text-[rgb(var(--color-text-tertiary))] mb-3"
+                  value={changePwdOld()}
+                  onInput={(e) => setChangePwdOld(e.currentTarget.value)}
+                  autocomplete="current-password"
+                  disabled={changePwdLoading()}
+                />
+                <input
+                  type="password"
+                  placeholder="新密码（至少 6 位）"
+                  class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))] text-[rgb(var(--color-text-primary))] placeholder:text-[rgb(var(--color-text-tertiary))] mb-3"
+                  value={changePwdNew()}
+                  onInput={(e) => setChangePwdNew(e.currentTarget.value)}
+                  autocomplete="new-password"
+                  disabled={changePwdLoading()}
+                />
+                <input
+                  type="password"
+                  placeholder="确认新密码"
+                  class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))] text-[rgb(var(--color-text-primary))] placeholder:text-[rgb(var(--color-text-tertiary))] mb-3"
+                  value={changePwdConfirm()}
+                  onInput={(e) => setChangePwdConfirm(e.currentTarget.value)}
+                  autocomplete="new-password"
+                  disabled={changePwdLoading()}
+                />
+                <Show when={changePwdError()}>
+                  <p class="text-sm text-red-600 mb-3" role="alert">{changePwdError()}</p>
+                </Show>
+                <div class="flex justify-end gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    class="px-4 py-2 rounded-xl text-sm font-medium text-[rgb(var(--color-text-secondary))] hover:bg-white/50 transition-colors"
+                    onClick={closeChangePasswordModal}
+                  >
+                    稍后修改
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={changePwdLoading()}
+                    class="px-4 py-2 rounded-xl text-sm font-medium bg-[rgb(var(--color-primary))] text-white hover:bg-[rgb(var(--color-primary-hover))] disabled:opacity-60 transition-colors"
+                  >
+                    {changePwdLoading() ? '提交中…' : '确认修改'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </Portal>
+        </Show>
+
         <div class="mt-6 pt-4 border-t border-white/30 text-center">
           <button
             type="button"
             class="text-[rgb(var(--color-text-secondary))] hover:text-[rgb(var(--color-primary))] underline"
             onClick={handleGuestContinue}
           >
-            以游客继续
+            先试试再说
           </button>
         </div>
 
-        {/* 预留企业微信等入口（设计文档 3.2） */}
+        {/* 预留企业微信等入口（设计文档 3.2）
         <div class="mt-4 text-center">
           <span class="text-sm text-[rgb(var(--color-text-secondary))]">后续可接入：</span>
           <button
@@ -242,7 +535,7 @@ const LoginPage: Component = () => {
           >
             使用企业微信登录
           </button>
-        </div>
+        </div> */}
       </div>
     </div>
   );

@@ -151,8 +151,9 @@ export async function login(credentials: LoginCredentials): Promise<UserProfile>
   });
   const data = await parseResponse<LoginResponseData>(res);
   setTokens(data.accessToken, data.refreshToken);
-  setProfile(data.user);
-  return data.user;
+  const user: UserProfile = { ...data.user, mustChangePassword: data.mustChangePassword ?? data.user.mustChangePassword ?? false };
+  setProfile(user);
+  return user;
 }
 
 /**
@@ -189,12 +190,47 @@ export function isLoggedIn(): boolean {
   return !!getStoredAccessToken();
 }
 
-/** 密码策略校验：最少 8 位、非纯数字、不能与用户名相同（与后端一致，用于前端提前提示） */
+/** 密码策略校验：最少 6 位、不能与用户名相同（与后端一致，用于前端提前提示） */
 export function validatePassword(password: string, username: string): string | null {
-  if (password.length < 8) return '密码至少 8 位';
-  if (/^\d+$/.test(password)) return '密码不能为纯数字';
+  if (password.length < 6) return '密码至少 6 位';
   if (password.toLowerCase() === username.toLowerCase()) return '密码不能与用户名相同';
   return null;
+}
+
+/**
+ * 忘记密码：按邮箱重置为临时密码 111111，并标记登录后须修改密码。
+ * Body: { email }。后端统一返回成功提示，不暴露邮箱是否存在。
+ */
+export async function forgotPassword(email: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  const body = (await res.json().catch(() => ({}))) as ApiResponse<unknown>;
+  if (res.ok && body.code === 200) {
+    return body.message || '若该邮箱已注册，密码已重置，请使用该邮箱和临时密码 111111 登录，并在登录后按提示修改密码。';
+  }
+  throw new Error(body.message || '请求失败');
+}
+
+/**
+ * 已登录用户修改密码。需 Authorization。成功后后端会清除 mustChangePassword 标志。
+ */
+export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+  const access = getStoredAccessToken();
+  if (!access) throw new Error('未登录');
+  const res = await fetch(`${API_BASE_URL}/user/change-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` },
+    body: JSON.stringify({ oldPassword, newPassword }),
+  });
+  await parseResponse<unknown>(res);
+  // 更新本地 profile，清除 mustChangePassword（避免刷新后仍提示）
+  const profile = getStoredProfile();
+  if (profile?.mustChangePassword) {
+    setProfile({ ...profile, mustChangePassword: false });
+  }
 }
 
 export type { UserProfile, LoginCredentials, RegisterPayload, LockedUntilData };

@@ -61,8 +61,8 @@ const ChatScreen: Component = () => {
   };
 
   const handleAgentSelect = async (agentId: string) => {
-    await selectAgent(agentId);
     setIsAgentModalOpen(false);
+    await selectAgent(agentId);
   };
 
   const handleBackdropClick = () => {
@@ -183,8 +183,8 @@ const ChatScreen: Component = () => {
       <div class="flex-1 flex flex-col min-w-0">
         {/* 当没有消息时显示 "What can I do for you?" */}
         <Show when={!hasMessages()}>
-          <div class="flex flex-col items-center justify-center flex-1 pb-24 sm:pb-32 md:pb-40 px-3 sm:px-4">
-            <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight">
+          <div class="flex flex-col items-center justify-center flex-1 pb-24 sm:pb-32 md:pb-40 px-3 sm:px-4 select-none">
+            <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight select-text">
               What can I do for you?
             </h1>
           </div>
@@ -195,8 +195,11 @@ const ChatScreen: Component = () => {
           <MessageList />
         </Show>
         
-        {/* 输入栏 - 始终占位，内部元素淡入 */}
-        <ChatInput isVisible={isInputVisible()} />
+        {/* 输入栏 - 始终占位，内部元素淡入；无 Agent 时整块为「选择 Agent」按钮 */}
+        <ChatInput
+          isVisible={isInputVisible()}
+          onOpenAgentSelect={() => setIsAgentModalOpen(true)}
+        />
       </div>
     </div>
   );
