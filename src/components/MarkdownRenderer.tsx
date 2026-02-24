@@ -215,7 +215,7 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
         />
       </Show>
       
-      {/* 流式状态提示 */}
+      {/* 流式状态提示：修改中... → 结束后显示 已生成 */}
       <Show when={isEditStreaming()}>
         <div 
           class="text-sm text-[rgb(var(--color-text-tertiary))] py-2 italic"
@@ -224,6 +224,15 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
           aria-label="正在接收编辑内容"
         >
           修改中...
+        </div>
+      </Show>
+      <Show when={!isEditStreaming() && editParseResult().editBlocks.length > 0}>
+        <div 
+          class="text-sm text-[rgb(var(--color-text-tertiary))] py-2"
+          role="status"
+          aria-label="编辑内容已生成"
+        >
+          已生成
         </div>
       </Show>
       

@@ -3,8 +3,9 @@ import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from
 import { Dynamic } from 'solid-js/web';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
-import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage } from '../stores/chatStore';
+import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage, clearCurrentAgent } from '../stores/chatStore';
 import { selectedAgent, clearSelectedAgent } from '../stores/agentStore';
+import { updateCurrentSessionAgentId } from '../stores/sessionStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
@@ -272,9 +273,9 @@ const ChatInput: Component<ChatInputProps> = (props) => {
                        active:bg-white/90 active:scale-[0.99]
                        focus:outline-none focus:ring-2 focus:ring-black/10
                        transition-all duration-150 ease cursor-pointer"
-                aria-label="点击我选择agent"
+                aria-label="点击我选择功能"
               >
-                点击我选择agent
+                点击我选择功能
               </button>
             }
           >
@@ -312,11 +313,13 @@ const ChatInput: Component<ChatInputProps> = (props) => {
               <div class="group shrink-0 border-t border-white/20 px-3 py-2 flex items-center gap-2 min-h-0">
                 <button
                   type="button"
-                  aria-label="取消选择 Agent"
+                  aria-label="取消选择该功能"
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     clearSelectedAgent();
+                    clearCurrentAgent();
+                    updateCurrentSessionAgentId(null);
                   }}
                   class="flex items-center justify-center w-5 h-5 rounded-full shrink-0
                          text-[rgb(var(--color-text-secondary))]

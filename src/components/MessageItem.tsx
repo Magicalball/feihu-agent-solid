@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, Show } from 'solid-js';
 import type { Message } from '../types/message';
+import { STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
 import { FaSolidRobot } from 'solid-icons/fa';
 import { showToast } from '../stores/toastStore';
@@ -104,9 +105,15 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             <div class="whitespace-pre-wrap wrap-break-word leading-relaxed">{props.message.content}</div>
           </Show>
         </div>
-        <Show when={props.message.isStreaming || !props.message.content.trim()}>
+        {/* 流式中显示「正在生成...」，结束后显示「已生成」；占位符时不再重复「正在生成...」 */}
+        <Show when={props.message.isStreaming && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
           <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
             正在生成...
+          </div>
+        </Show>
+        <Show when={!props.message.isStreaming && props.message.content.trim() && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
+          <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
+            已生成
           </div>
         </Show>
       </div>

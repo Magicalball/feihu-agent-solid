@@ -12,6 +12,7 @@ import {
   selectAgent,
   selectedAgent
 } from '../stores/agentStore';
+import { updateCurrentSessionAgentId } from '../stores/sessionStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
@@ -63,6 +64,7 @@ const ChatScreen: Component = () => {
   const handleAgentSelect = async (agentId: string) => {
     setIsAgentModalOpen(false);
     await selectAgent(agentId);
+    updateCurrentSessionAgentId(agentId);
   };
 
   const handleBackdropClick = () => {
@@ -124,7 +126,7 @@ const ChatScreen: Component = () => {
           >
             <div class="flex items-center justify-between mb-6 md:mb-8">
               <h2 class="text-xl md:text-2xl font-semibold text-[rgb(var(--color-text-primary))]">
-                请选择 Agent
+                请选择功能
               </h2>
               <button
                 type="button"

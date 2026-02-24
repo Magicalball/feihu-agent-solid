@@ -17,7 +17,12 @@ export const fetchAgentParameters = async (agentApiPath: string): Promise<Parame
     throw new Error(error.message || `HTTP ${response.status}`);
   }
 
-  return await response.json();
+  const body = await response.json();
+  // 后端返回 { code, message, data }，实际配置在 data 中
+  if (body != null && typeof (body as { data?: unknown }).data !== 'undefined') {
+    return (body as { data: ParameterResponse }).data;
+  }
+  return body as ParameterResponse;
 };
 
 /**

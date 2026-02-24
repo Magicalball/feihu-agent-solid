@@ -607,7 +607,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
             focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2
             ${props.isCollapsed ? 'justify-center px-3' : 'justify-start'}
           `}
-          aria-label="选择 Agent"
+          aria-label="选择功能"
         >
           <Show when={!props.isCollapsed}>
             <Show 
@@ -620,7 +620,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
                     <FiMessageSquare class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
                   </div>
                   <span class="flex-1 text-left truncate text-[rgb(var(--color-text-secondary))]">
-                    未选择Agent
+                    未选择功能
                   </span>
                 </>
               }

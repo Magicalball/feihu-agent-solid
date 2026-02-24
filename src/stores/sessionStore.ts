@@ -1,7 +1,7 @@
 // 会话管理 Store
 // 负责会话列表状态管理、当前会话管理、会话 CRUD 操作
 
-import { createSignal, createMemo } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { Session } from '../types/session';
 import {
@@ -14,8 +14,10 @@ import {
   fetchSessionHistory as fetchSessionHistoryFromService,
   saveSessionMessages as saveSessionMessagesToService,
   checkSessionHistoryExists as checkSessionHistoryExistsInService,
+  updateSessionCurrentAgentId as updateSessionCurrentAgentIdInService,
 } from '../services/sessionService';
-import { loadSessionMessages, getCurrentMessages } from './chatStore';
+import { loadSessionMessages, getCurrentMessages, clearCurrentAgent } from './chatStore';
+import { clearSelectedAgent, selectAgent } from './agentStore';
 import { showToast } from './toastStore';
 import { userProfile } from './appStore';
 
@@ -25,17 +27,17 @@ export const [sessions, setSessions] = createStore<Session[]>([]);
 // 当前激活的会话 ID
 export const [currentSessionId, setCurrentSessionId] = createSignal<string | null>(null);
 
-// 当前会话（计算属性）
-export const currentSession = createMemo(() => {
+// 当前会话（派生值，在组件内调用时会自动建立响应式依赖，避免模块加载时创建 computation）
+export const currentSession = (): Session | undefined => {
   const id = currentSessionId();
-  return id ? sessions.find(s => s.id === id) : null;
-});
+  return id ? sessions.find(s => s.id === id) : undefined;
+};
 
 // 是否为游客模式：与登录状态一致（无 userProfile 即为游客）
-export const isGuestMode = createMemo(() => !userProfile());
+export const isGuestMode = (): boolean => !userProfile();
 
 /** @deprecated 请使用 !isGuestMode() 或 appStore.userProfile；保留仅为兼容 */
-export const isAuthenticated = createMemo(() => !!userProfile());
+export const isAuthenticated = (): boolean => !!userProfile();
 
 // 会话操作加载状态
 export const [isSessionLoading, setIsSessionLoading] = createSignal(false);
@@ -90,6 +92,15 @@ export const initializeSessions = async (): Promise<void> => {
       // 加载当前会话的历史消息
       const messages = fetchSessionHistoryFromService(activeSessionId);
       loadSessionMessages(messages);
+
+      // 恢复该会话的 agent 选择状态
+      const activeSession = loadedSessions.find(s => s.id === activeSessionId);
+      if (activeSession?.currentAgentId) {
+        await selectAgent(activeSession.currentAgentId);
+      } else {
+        clearSelectedAgent();
+        clearCurrentAgent();
+      }
     }
   } catch (error) {
     console.error('初始化会话失败:', error);
@@ -126,6 +137,19 @@ export const createAndSwitchSession = async (name?: string): Promise<void> => {
 };
 
 /**
+ * 更新当前会话的 Agent 选择并持久化（选择/清除 agent 时调用，同一会话内保留、切换回来可恢复）
+ */
+export const updateCurrentSessionAgentId = (agentId: string | null): void => {
+  const sid = currentSessionId();
+  if (!sid) return;
+  const idx = sessions.findIndex(s => s.id === sid);
+  if (idx === -1) return;
+  setSessions(idx, 'currentAgentId', agentId);
+  setSessions(idx, 'updatedAt', Date.now());
+  updateSessionCurrentAgentIdInService(sid, agentId);
+};
+
+/**
  * 切换会话
  * @param sessionId 会话 ID
  */
@@ -157,9 +181,14 @@ export const switchToSession = async (sessionId: string): Promise<void> => {
     // 加载新会话的消息
     const messages = fetchSessionHistoryFromService(sessionId);
     loadSessionMessages(messages);
-    
-    // 更新会话的 currentAgentId（如果有选中的 Agent）
-    // 这个逻辑会在后续阶段中实现
+
+    // 恢复目标会话的 agent 选择状态（切换回来时保留该会话之前的选择）
+    if (session.currentAgentId) {
+      await selectAgent(session.currentAgentId);
+    } else {
+      clearSelectedAgent();
+      clearCurrentAgent();
+    }
   } catch (error) {
     console.error('切换会话失败:', error);
     const errorMessage = error instanceof Error ? error.message : '切换会话失败';

@@ -15,31 +15,38 @@ import { FiFolder, FiFileText } from 'solid-icons/fi';
 export const agents: Agent[] = [
   {
     id: 'doc-review',
-    title: '文档评审Agent',
+    title: '文档评审',
     description: '需求文档评审助手，支持多种文档格式的评审和分析',
     icon: FiFolder,
     apiPath: '/agents/doc-review',
   },
+  // {
+  //   id: 'redoc-advice',
+  //   title: '文档修复Agent',
+  //   description: '根据规则库为不符合要求的需求文档提供修复建议',
+  //   icon: FiFileText,
+  //   apiPath: '/agents/redoc-advice',
+  // },
+  // {
+  //   id: 'agent-doc',
+  //   title: '多功能问答器',
+  //   description: '多功能问答器，支持多种问答模式',
+  //   icon: FiFileText,
+  //   apiPath: '/agents/agent-doc',
+  // },
+  // {
+  //   id: 'agent-editor',
+  //   title: '文件编辑Agent',
+  //   description: '文件编辑Agent，针对评审内容进行编辑',
+  //   icon: FiFolder,
+  //   apiPath: '/agents/agent-editor',
+  // },
   {
-    id: 'redoc-advice',
-    title: '文档修复Agent',
-    description: '根据规则库为不符合要求的需求文档提供修复建议',
+    id: 'agent-one',
+    title: 'Agent模式（实验性功能）',
+    description: 'Agent智能体，根据输入内容自行决定评审修改文件或回答问题',
     icon: FiFileText,
-    apiPath: '/agents/redoc-advice',
-  },
-  {
-    id: 'agent-doc',
-    title: '多功能问答器',
-    description: '多功能问答器，支持多种问答模式',
-    icon: FiFileText,
-    apiPath: '/agents/agent-doc',
-  },
-  {
-    id: 'agent-editor',
-    title: '文件编辑Agent',
-    description: '文件编辑Agent，针对评审内容进行编辑',
-    icon: FiFolder,
-    apiPath: '/agents/agent-editor',
+    apiPath: '/agents/agent-one',
   }
 ];
 

@@ -24,25 +24,23 @@ export const [configError, setConfigError] = createSignal<string | null>(null);
 
 /**
  * 获取文本输入框的变量名（用于构建 inputs）
- * 根据 type 字段严格判断：paragraph 或 text-input 类型
+ * 放宽校验：存在 paragraph 或 text-input 且带 variable 即采用，不强制 type 字段
  */
 export const getTextInputVariable = (): string | null => {
   const config = getAppConfig();
   if (!config || !config.user_input_form) return null;
   
-  // 查找 paragraph 类型（验证 type 字段）
   const paragraphItem = config.user_input_form.find(item => 
-    item.paragraph && item.paragraph.type === 'paragraph'
+    item.paragraph && item.paragraph.variable
   );
-  if (paragraphItem?.paragraph) {
+  if (paragraphItem?.paragraph?.variable) {
     return paragraphItem.paragraph.variable;
   }
   
-  // 查找 text-input 类型（验证 type 字段）
   const textInputItem = config.user_input_form.find(item => 
-    item['text-input'] && item['text-input'].type === 'text-input'
+    item['text-input'] && item['text-input'].variable
   );
-  if (textInputItem?.['text-input']) {
+  if (textInputItem?.['text-input']?.variable) {
     return textInputItem['text-input'].variable;
   }
   

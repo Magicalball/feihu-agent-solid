@@ -56,6 +56,11 @@ export const switchToAgent = (agentId: string) => {
   // 不再清空消息，消息属于会话而非 Agent
 };
 
+/** 清除当前 Agent ID（切换/新建会话时调用，新会话需重新选择 agent） */
+export const clearCurrentAgent = () => {
+  setCurrentAgentId(null);
+};
+
 /**
  * 加载历史消息到当前会话
  */
@@ -87,6 +92,26 @@ const truncateContextIfNeeded = () => {
     }));
     setIsContextTruncatedState(true);
   }
+};
+
+/** 流式开始前占位文案，收到首段内容时会被替换 */
+export const STREAMING_PLACEHOLDER_TEXT = '请稍等，正在处理任务...';
+
+/** 在 run 成功、尚未有流式输出时添加一条助手占位消息（头像 + 正在处理任务...） */
+export const addAssistantPlaceholder = () => {
+  const agentId = currentAgentId();
+  const newMessage: Message = {
+    id: `assistant-${Date.now()}`,
+    role: 'assistant',
+    content: STREAMING_PLACEHOLDER_TEXT,
+    timestamp: Date.now(),
+    isStreaming: true,
+    agentId: agentId || undefined,
+  };
+  setCurrentMessages(produce((draft) => {
+    draft.push(newMessage);
+  }));
+  truncateContextIfNeeded();
 };
 
 // 添加用户消息
@@ -121,16 +146,18 @@ export const addOrUpdateAssistantMessage = (
   const lastMessage = currentMessages[currentMessages.length - 1];
   
   if (lastMessage && lastMessage.role === 'assistant' && lastMessage.isStreaming) {
-    // 更新现有流式消息（使用 produce 模式）
-    setCurrentMessages(produce((draft) => {
-      const last = draft[draft.length - 1];
-      last.content = last.content + content;
-      // 更新深度思考内容（追加模式）
-      if (reasoningContent) {
-        last.reasoningContent = (last.reasoningContent || '') + reasoningContent;
-      }
-      last.isStreaming = isStreaming;
-    }));
+    // 若当前是占位文案，首段流式内容替换占位符；否则追加
+    const isPlaceholder = lastMessage.content === STREAMING_PLACEHOLDER_TEXT;
+    const newContent = isPlaceholder ? content : lastMessage.content + content;
+    const idx = currentMessages.length - 1;
+    setCurrentMessages(idx, {
+      ...lastMessage,
+      content: newContent,
+      reasoningContent: reasoningContent
+        ? (lastMessage.reasoningContent || '') + reasoningContent
+        : lastMessage.reasoningContent,
+      isStreaming,
+    });
   } else {
     // 创建新消息
     const newMessage: Message = {
@@ -154,6 +181,16 @@ export const finishStreamingMessage = () => {
   const lastMessage = currentMessages[currentMessages.length - 1];
   if (lastMessage && lastMessage.isStreaming) {
     setCurrentMessages(currentMessages.length - 1, 'isStreaming', false);
+  }
+};
+
+/** 若最后一条是占位文案（请稍等，正在处理任务...）则移除，避免 workflow 结束时仍显示该气泡 */
+export const removeLastMessageIfPlaceholder = () => {
+  const lastMessage = currentMessages[currentMessages.length - 1];
+  if (lastMessage?.role === 'assistant' && lastMessage.content === STREAMING_PLACEHOLDER_TEXT) {
+    setCurrentMessages(produce((draft) => {
+      draft.pop();
+    }));
   }
 };
 

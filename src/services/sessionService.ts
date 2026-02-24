@@ -145,8 +145,20 @@ export const updateSessionName = (sessionId: string, name: string): Session => {
   session.updatedAt = Date.now();
   
   saveSessions(sessions, getCurrentSessionId());
-  
+
   return session;
+};
+
+/**
+ * 更新会话的当前 Agent ID（用于同一会话内保留选择、切换回来恢复）
+ */
+export const updateSessionCurrentAgentId = (sessionId: string, currentAgentId: string | null): void => {
+  const sessions = fetchSessions();
+  const sessionIndex = sessions.findIndex(s => s.id === sessionId);
+  if (sessionIndex === -1) return;
+  sessions[sessionIndex].currentAgentId = currentAgentId;
+  sessions[sessionIndex].updatedAt = Date.now();
+  saveSessions(sessions, getCurrentSessionId());
 };
 
 /**

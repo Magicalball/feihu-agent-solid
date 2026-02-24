@@ -8,11 +8,12 @@ import type {
   FileInput,
   TextChunkEvent
 } from '../types/workflow';
-import { addOrUpdateAssistantMessage, finishStreamingMessage, getCurrentMessages } from '../stores/chatStore';
+import { addOrUpdateAssistantMessage, addAssistantPlaceholder, finishStreamingMessage, getCurrentMessages, removeLastMessageIfPlaceholder, STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 
 /**
  * 构建 workflow 请求的 inputs 对象
  * 将业务数据拼装逻辑从组件下沉到 service 层
+ * 官方 API：inputs 为键值对，文件列表类型变量的值为数组，每项含 type、transfer_method、upload_file_id/url
  */
 export const buildWorkflowInputs = (
   content: string,
@@ -232,7 +233,10 @@ export const runWorkflowStreaming = async (
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  
+
+  // run 成功、尚未有流式输出前：先显示 bot 头像 +「正在处理任务...」
+  addAssistantPlaceholder();
+
   // 维护深度思考模式状态（用于处理跨 chunk 的标签）
   let isInReasoningMode = false;  // 当前是否在深度思考模式中
   let reasoningBuffer = '';        // 深度思考内容缓冲区（用于跨 chunk）
@@ -254,21 +258,27 @@ export const runWorkflowStreaming = async (
       }
 
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n\n');
-      
+      // 兼容 \r\n 换行：先归一化为 \n，再按双换行分块
+      const normalized = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const lines = normalized.split('\n\n');
+
       // 保留最后一个不完整的块
       buffer = lines.pop() || '';
 
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
+      for (const block of lines) {
+        // 块内可能有多行、多事件；兼容 "data: {...}" 与裸 "{...}"（NDJSON）
+        const blockLines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+        for (const line of blockLines) {
+          const jsonStr = line.startsWith('data:') ? line.replace(/^data:\s*/, '').trim() : line;
+          if (!jsonStr || !jsonStr.startsWith('{')) continue;
           try {
-            const data = JSON.parse(line.slice(6)) as WorkflowEventData;
-            
+            const data = JSON.parse(jsonStr) as WorkflowEventData;
+
             // 开发环境下输出详细日志
             if (import.meta.env.DEV) {
               console.log('[Workflow Event]', data.event, data);
             }
-            
+
             // 处理 text_chunk 事件
             if (data.event === 'text_chunk') {
               const textChunk = data as TextChunkEvent;
@@ -292,28 +302,45 @@ export const runWorkflowStreaming = async (
                 true                      // isStreaming
               );
             } 
-            // 处理 node_finished 事件中的错误
+            // 处理 node_finished：本轮输出结束，结束当前输出框并新开「正在处理任务...」
             else if (data.event === 'node_finished') {
               const nodeData = data as NodeFinishedEvent;
-              
-              // 如果节点执行失败，记录错误但不中断流程
               if (nodeData.data.status === 'failed' && nodeData.data.error) {
                 console.warn(`节点 ${nodeData.data.node_id} 执行失败:`, nodeData.data.error);
+              }
+              const msgs = getCurrentMessages();
+              const last = msgs[msgs.length - 1];
+              const hasRealContent = last?.role === 'assistant' && last.content !== STREAMING_PLACEHOLDER_TEXT && (last.content?.trim()?.length ?? 0) > 0;
+              if (hasRealContent) {
+                finishStreamingMessage();
+                addAssistantPlaceholder();
+              }
+            }
+            // 处理 node_started：新节点开始，若上一轮已有内容则结束当前输出框并新开「正在处理任务...」
+            else if (data.event === 'node_started') {
+              const msgs = getCurrentMessages();
+              const last = msgs[msgs.length - 1];
+              const hasRealContent = last?.role === 'assistant' && last.content !== STREAMING_PLACEHOLDER_TEXT && (last.content?.trim()?.length ?? 0) > 0;
+              if (hasRealContent) {
+                finishStreamingMessage();
+                addAssistantPlaceholder();
               }
             }
             // 处理 workflow_finished 事件
             else if (data.event === 'workflow_finished') {
               const finishedData = data as WorkflowFinishedEvent;
               
+              // 先结束流式状态，再移除若仍为占位的气泡（workflow 结束时不再展示「请稍等，正在处理任务...」）
+              finishStreamingMessage();
+              removeLastMessageIfPlaceholder();
+
               // 处理错误情况
               if (finishedData.data.status === 'failed') {
                 const errorMsg = finishedData.data.error || 'Workflow 执行失败';
                 addOrUpdateAssistantMessage(`❌ 错误：${errorMsg}`, '', false);
-                finishStreamingMessage();
               }
-              
               // 如果成功但没有收到 text_chunk，尝试从 outputs 中提取结果
-              if (finishedData.data.status === 'succeeded') {
+              else if (finishedData.data.status === 'succeeded') {
                 const outputs = finishedData.data.outputs;
                 
                 // 检查是否已经有流式消息（说明收到了 text_chunk）
@@ -352,15 +379,13 @@ export const runWorkflowStreaming = async (
                     // 不抛出错误，避免影响用户体验
                   }
                 }
-                
-                finishStreamingMessage();
               }
             }
             
             // 调用外部事件处理器
             onEvent?.(data);
           } catch (e) {
-            console.error('解析 SSE 数据失败:', e, line);
+            console.error('解析 SSE 数据失败:', e, jsonStr?.slice(0, 80));
           }
         }
       }

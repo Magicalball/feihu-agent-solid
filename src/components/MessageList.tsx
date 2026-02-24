@@ -9,7 +9,16 @@ const MessageList: Component = () => {
   const [userScrolledUp, setUserScrolledUp] = createSignal(false);
 
   // 获取当前 Agent 的消息列表（响应式）
-  const currentMessages = createMemo(() => getCurrentMessages());
+  // 显式读取最后一条的 content/reasoningContent，使流式追加时 store 能触发本 memo 重算，从而更新列表展示
+  const currentMessages = createMemo(() => {
+    const msgs = getCurrentMessages();
+    if (msgs.length > 0) {
+      const last = msgs[msgs.length - 1];
+      void last.content;
+      if (last.reasoningContent !== undefined) void last.reasoningContent;
+    }
+    return msgs;
+  });
 
   // 检查最后一条消息是否正在流式输出
   const isStreaming = createMemo(() => {
