@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, createMemo, onMount } from 'solid-js';
-import { currentPage, showAgentSelector } from '../stores/appStore';
+import { currentPage, showAgentSelector, showLogin, setUserProfile } from '../stores/appStore';
+import { checkAuth, setHasStarted } from '../services/authService';
 import AgentSelector from './AgentSelector';
 
 const WelcomeScreen: Component = () => {
@@ -10,9 +11,19 @@ const WelcomeScreen: Component = () => {
 
   const handleStart = () => {
     setIsButtonExpanding(true);
-    setTimeout(() => {
-      showAgentSelector();
-    }, 300);
+    Promise.all([
+      checkAuth(),
+      new Promise<void>((r) => setTimeout(r, 300)),
+    ]).then(([result]) => {
+      if (result.loggedIn) {
+        setHasStarted();
+        if (result.user) setUserProfile(result.user);
+        showAgentSelector();
+      } else {
+        setUserProfile(null);
+        showLogin();
+      }
+    });
   };
 
   const isAgentSelectPage = createMemo(() => currentPage() === 'agent-select');

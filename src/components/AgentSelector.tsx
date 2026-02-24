@@ -1,8 +1,9 @@
 import type { Component } from 'solid-js';
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { agents, selectAgent } from '../stores/agentStore';
-import { showChat } from '../stores/appStore';
+import { showChat, showLogin, userProfile, setUserProfile } from '../stores/appStore';
+import { logout } from '../services/authService';
 
 const AgentSelector: Component = () => {
   const [isExiting, setIsExiting] = createSignal(false);
@@ -15,9 +16,42 @@ const AgentSelector: Component = () => {
     }, 300);
   };
 
+  const handleLogout = async () => {
+    await logout();
+    setUserProfile(null);
+    showLogin();
+  };
+
   return (
     <div class="flex flex-col items-center justify-center px-4">
       <div class="glass-sm rounded-2xl p-6 md:p-8 max-w-2xl w-full">
+        {/* 登录入口 / 已登录展示（设计文档 6） */}
+        <div class="flex justify-end items-center gap-3 mb-6 md:mb-8">
+          <Show when={userProfile()} fallback={
+            <button
+              type="button"
+              onClick={() => showLogin()}
+              class="text-sm text-[rgb(var(--color-primary))] hover:underline focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] rounded px-2 py-1"
+            >
+              登录
+            </button>
+          }>
+            {(profile) => (
+              <>
+                <span class="text-sm text-[rgb(var(--color-text-secondary))]">
+                  {profile().nickname || profile().username}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  class="text-sm text-[rgb(var(--color-text-secondary))] hover:text-[rgb(var(--color-primary))] hover:underline focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] rounded px-2 py-1"
+                >
+                  退出
+                </button>
+              </>
+            )}
+          </Show>
+        </div>
         {/* 卡片标题 */}
         <h2 class="text-xl md:text-2xl font-semibold text-[rgb(var(--color-text-primary))] mb-6 md:mb-8 text-center">
           请选择 Agent
