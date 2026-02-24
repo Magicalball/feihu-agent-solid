@@ -4,23 +4,20 @@ import { Dynamic } from 'solid-js/web';
 import { FiX } from 'solid-icons/fi';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
-import HistoryConfirmModal from './HistoryConfirmModal';
-import { getCurrentMessages, showHistoryConfirm } from '../stores/chatStore';
+import { getCurrentMessages } from '../stores/chatStore';
 import SessionSidebar from './SessionSidebar';
 import { initializeSessions } from '../stores/sessionStore';
-import { 
+import {
   agents,
   selectAgent,
-  selectedAgent,
-  confirmRestoreHistory,
-  confirmDeleteHistory,
-  closeHistoryConfirm
+  selectedAgent
 } from '../stores/agentStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
   const [isAgentModalOpen, setIsAgentModalOpen] = createSignal(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = createSignal(false);
+  const [isSmallScreen, setIsSmallScreen] = createSignal(false);
 
   // 检查消息是否存在（响应式）
   const hasMessages = createMemo(() => getCurrentMessages().length > 0);
@@ -34,15 +31,28 @@ const ChatScreen: Component = () => {
       const isMdUp = window.innerWidth >= 768;
       setIsSidebarCollapsed(!isMdUp);
     };
+
+    // 检测小尺寸屏幕
+    const checkScreenSize = () => {
+      setIsSmallScreen(window.innerWidth < 768);
+    };
+
     applyResponsiveDefault();
-    window.addEventListener('resize', applyResponsiveDefault);
+    checkScreenSize();
+
+    const handleResize = () => {
+      checkScreenSize();
+      applyResponsiveDefault();
+    };
+
+    window.addEventListener('resize', handleResize);
 
     setTimeout(() => {
       setIsInputVisible(true);
     }, 100);
 
     onCleanup(() => {
-      window.removeEventListener('resize', applyResponsiveDefault);
+      window.removeEventListener('resize', handleResize);
     });
   });
 
@@ -61,12 +71,43 @@ const ChatScreen: Component = () => {
 
   return (
     <div class="flex h-screen bg-[rgb(var(--color-bg-secondary))] overflow-hidden">
-      {/* 左侧会话侧边栏（全高度；中小尺寸默认收起为小尺寸） */}
-      <SessionSidebar
-        isCollapsed={isSidebarCollapsed()}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
-        onAgentSelectClick={handleAgentSelectClick}
-      />
+      {/* 小尺寸下的背景遮罩 - 仅展开时显示 */}
+      <Show when={isSmallScreen() && !isSidebarCollapsed()}>
+        <div
+          class="fixed inset-0 z-40 bg-black/20 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsSidebarCollapsed(true)}
+        />
+      </Show>
+
+      {/* 小尺寸：底层固定80px侧边栏（始终存在，占用文档流） */}
+      <Show when={isSmallScreen()}>
+        <SessionSidebar
+          isCollapsed={true}
+          isSmallScreen={true}
+          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
+          onAgentSelectClick={handleAgentSelectClick}
+        />
+      </Show>
+
+      {/* 小尺寸：顶层悬浮300px侧边栏（展开时显示，覆盖在底层之上） */}
+      <Show when={isSmallScreen() && !isSidebarCollapsed()}>
+        <SessionSidebar
+          isCollapsed={false}
+          isSmallScreen={true}
+          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
+          onAgentSelectClick={handleAgentSelectClick}
+        />
+      </Show>
+
+      {/* 大尺寸：正常侧边栏 */}
+      <Show when={!isSmallScreen()}>
+        <SessionSidebar
+          isCollapsed={isSidebarCollapsed()}
+          isSmallScreen={false}
+          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
+          onAgentSelectClick={handleAgentSelectClick}
+        />
+      </Show>
 
       {/* Agent 选择弹窗 */}
       <Show when={isAgentModalOpen()}>
@@ -157,14 +198,6 @@ const ChatScreen: Component = () => {
         {/* 输入栏 - 始终占位，内部元素淡入 */}
         <ChatInput isVisible={isInputVisible()} />
       </div>
-      
-      {/* 历史消息确认弹窗 */}
-      <HistoryConfirmModal
-        isOpen={showHistoryConfirm()}
-        onRestore={confirmRestoreHistory}
-        onDecline={confirmDeleteHistory}
-        onClose={closeHistoryConfirm}
-      />
     </div>
   );
 };

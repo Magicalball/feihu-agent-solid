@@ -7,7 +7,6 @@ import { setAppConfig, setIsConfigLoading, setConfigError } from './appConfigSto
 import { clearFiles } from './fileStore';
 import { showToast } from './toastStore';
 
-// 当前选中的 Agent
 export const [selectedAgent, setSelectedAgent] = createSignal<Agent | null>(null);
 
 // 注意：历史消息检查已移除，历史消息属于会话而非 Agent
@@ -48,41 +47,6 @@ export const selectAgent = async (agentId: string) => {
 
   // 注意：不再检查 Agent 的历史消息，因为历史消息属于会话而非 Agent
   // 会话切换时会自动加载会话的历史消息
-};
-
-/**
- * 确认恢复历史消息（已废弃）
- * 注意：此函数已废弃，历史消息属于会话而非 Agent
- * 暂时保留以避免破坏现有代码，将在后续阶段移除
- */
-export const confirmRestoreHistory = async () => {
-  console.warn('confirmRestoreHistory 已废弃，历史消息属于会话而非 Agent');
-  setShowHistoryConfirm(false);
-  setPendingAgentId(null);
-  // 空实现，避免破坏现有代码
-};
-
-/**
- * 拒绝恢复并删除历史消息（已废弃）
- * 注意：此函数已废弃，历史消息属于会话而非 Agent
- * 暂时保留以避免破坏现有代码，将在后续阶段移除
- */
-export const confirmDeleteHistory = async () => {
-  console.warn('confirmDeleteHistory 已废弃，历史消息属于会话而非 Agent');
-  setShowHistoryConfirm(false);
-  setPendingAgentId(null);
-  // 空实现，避免破坏现有代码
-};
-
-/**
- * 关闭历史确认弹窗（已废弃）
- * 注意：此函数已废弃，历史消息属于会话而非 Agent
- * 暂时保留以避免破坏现有代码，将在后续阶段移除
- */
-export const closeHistoryConfirm = () => {
-  console.warn('closeHistoryConfirm 已废弃，历史消息属于会话而非 Agent');
-  setShowHistoryConfirm(false);
-  setPendingAgentId(null);
 };
 
 // 清除选中的 Agent

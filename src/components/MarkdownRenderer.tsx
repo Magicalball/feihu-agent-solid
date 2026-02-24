@@ -1,5 +1,7 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createMemo, createSignal, Show, For } from 'solid-js';
+import { extractEditBlocks, hasIncompleteEditTag } from '../utils/editParser';
+import EditBlock from './EditBlock';
 
 interface MarkdownRendererProps {
   content: string;              // 正式内容
@@ -152,10 +154,55 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
     return !!(props.reasoningContent && props.reasoningContent.trim());
   });
 
-  const renderedContent = createMemo(() => {
-    const content = props.content.trim();
-    return content ? renderMarkdownToHtml(content) : '';
+  // 提取 edit 块（在渲染之前）
+  const editParseResult = createMemo(() => {
+    return extractEditBlocks(props.content);
   });
+
+  // 检测流式状态
+  const isEditStreaming = createMemo(() => {
+    return hasIncompleteEditTag(props.content);
+  });
+
+  // 将内容分割为片段（HTML 和 edit 块）
+  const contentSegments = createMemo(() => {
+    const { processedContent, editBlocks } = editParseResult();
+    const segments: Array<{ type: 'html' | 'edit'; content?: string; blockIndex?: number }> = [];
+    
+    if (editBlocks.length === 0) {
+      // 没有 edit 块，直接返回整个内容（如果内容不为空）
+      if (processedContent.trim()) {
+        return [{ type: 'html' as const, content: processedContent }];
+      }
+      return [];
+    }
+    
+    // 按占位符分割内容
+    const parts = processedContent.split(/(\x00EDIT\d+\x00)/);
+    
+    parts.forEach((part) => {
+      const match = part.match(/\x00EDIT(\d+)\x00/);
+      if (match) {
+        // 这是 edit 块占位符
+        const blockIndex = parseInt(match[1]);
+        // 验证 blockIndex 是否有效
+        if (blockIndex >= 0 && blockIndex < editBlocks.length) {
+          segments.push({ type: 'edit', blockIndex });
+        }
+      } else if (part.trim()) {
+        // 这是普通内容
+        segments.push({ type: 'html', content: part });
+      }
+    });
+    
+    return segments;
+  });
+
+  // 渲染 HTML 片段
+  const renderHtmlSegment = (content: string) => {
+    const html = renderMarkdownToHtml(content);
+    return <div innerHTML={html} />;
+  };
 
   return (
     <div class="prose prose-sm max-w-full wrap-break-words">
@@ -166,11 +213,42 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
           isExpanded={isReasoningExpanded()}
           onToggle={() => setIsReasoningExpanded(!isReasoningExpanded())}
         />
-      </Show>      
-      {/* 渲染正式内容 */}
-      <Show when={renderedContent()}>
-        <div innerHTML={renderedContent()} />
       </Show>
+      
+      {/* 流式状态提示 */}
+      <Show when={isEditStreaming()}>
+        <div 
+          class="text-sm text-[rgb(var(--color-text-tertiary))] py-2 italic"
+          role="status"
+          aria-live="polite"
+          aria-label="正在接收编辑内容"
+        >
+          修改中...
+        </div>
+      </Show>
+      
+      {/* 渲染内容片段 */}
+      <For each={contentSegments()}>
+        {(segment) => (
+          <Show
+            when={segment.type === 'edit' && segment.blockIndex !== undefined}
+            fallback={
+              segment.content ? renderHtmlSegment(segment.content) : null
+            }
+          >
+            {(() => {
+              const block = editParseResult().editBlocks[segment.blockIndex!];
+              return (
+                <EditBlock
+                  context={block.context}
+                  result={block.result}
+                  description={block.description}
+                />
+              );
+            })()}
+          </Show>
+        )}
+      </For>
     </div>
   );
 };

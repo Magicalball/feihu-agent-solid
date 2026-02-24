@@ -4,7 +4,8 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, Show, For } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { FiMenu, FiX, FiPlus, FiLogIn, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
+import { FiX, FiPlus, FiLogIn, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
+import { VsLayoutSidebarLeft } from 'solid-icons/vs';
 import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isAuthenticated, isSessionLoading } from '../stores/sessionStore';
 import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
@@ -12,13 +13,12 @@ import type { Session } from '../types/session';
 
 interface SessionSidebarProps {
   isCollapsed: boolean;
+  isSmallScreen?: boolean;
   onToggleCollapse: () => void;
   onAgentSelectClick?: () => void;
 }
 
-/**
- * 格式化时间显示
- */
+//格式化时间显示
 const formatTime = (timestamp: number): string => {
   const now = Date.now();
   const diff = now - timestamp;
@@ -35,9 +35,7 @@ const formatTime = (timestamp: number): string => {
   return `${date.getMonth() + 1}/${date.getDate()}`;
 };
 
-/**
- * 会话项组件（内联）
- */
+//会话项组件（内联）
 interface SessionItemProps {
   session: Session;
   isActive: boolean;
@@ -135,9 +133,7 @@ const SessionItem: Component<SessionItemProps> = (props) => {
   );
 };
 
-/**
- * 游客模式用户信息组件（内联）
- */
+//游客模式用户信息组件（内联）
 interface GuestUserInfoProps {
   isCollapsed: boolean;
   onLogin: () => void;
@@ -197,9 +193,7 @@ const GuestUserInfo: Component<GuestUserInfoProps> = (props) => {
   );
 };
 
-/**
- * 登录模式用户信息组件（内联，暂不实现，预留接口）
- */
+//登录模式用户信息组件（内联，暂不实现，预留接口）
 interface AuthenticatedUserInfoProps {
   isCollapsed: boolean;
 }
@@ -224,9 +218,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
   );
 };
 
-/**
- * 会话侧边栏主组件
- */
+//会话侧边栏主组件
 const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   // 计算属性
   const guestMode = createMemo(() => isGuestMode());
@@ -351,6 +343,10 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         border-r border-white/20
         transition-all duration-300 ease-in-out
         ${props.isCollapsed ? 'w-20' : 'w-[300px]'}
+        ${props.isSmallScreen && !props.isCollapsed 
+          ? 'fixed left-0 top-0 z-50' 
+          : 'relative'
+        }
       `}
     >
       {/* 顶部栏 */}
@@ -360,7 +356,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
       `}>
         {/* Logo（纯展示；收起时不显示） */}
         <Show when={!props.isCollapsed}>
-          <div class="flex items-center gap-2 min-w-0">
+          <div class="flex items-center gap-2 min-w-0 cursor-default">
             <img src="/logo.png" alt="Logo" class="w-8 h-8 shrink-0" />
             <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))] truncate">
               FaeHive
@@ -382,11 +378,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
                  focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
           aria-label={props.isCollapsed ? '展开侧边栏' : '收起侧边栏'}
         >
-          {props.isCollapsed ? (
-            <FiMenu class="w-5 h-5" />
-          ) : (
-            <FiX class="w-5 h-5" />
-          )}
+          <VsLayoutSidebarLeft class="w-5 h-5" />
         </button>
       </div>
       
