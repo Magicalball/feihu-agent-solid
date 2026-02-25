@@ -30,7 +30,6 @@ const LoginPage: Component = () => {
   const [password, setPassword] = createSignal('');
   // 注册额外字段
   const [email, setEmail] = createSignal('');
-  const [nickname, setNickname] = createSignal('');
 
   // 忘记密码：二次确认 → 输入邮箱
   const [showForgotConfirm, setShowForgotConfirm] = createSignal(false);
@@ -56,7 +55,6 @@ const LoginPage: Component = () => {
     setUsername('');
     setPassword('');
     setEmail('');
-    setNickname('');
   };
 
   const switchMode = (newMode: FormMode) => {
@@ -125,7 +123,6 @@ const LoginPage: Component = () => {
         username: u,
         email: em,
         password: p,
-        nickname: nickname().trim() || undefined,
       };
       await register(payload);
       setError(null);
@@ -292,14 +289,6 @@ const LoginPage: Component = () => {
                 value={password()}
                 onInput={(e) => setPassword(e.currentTarget.value)}
                 autocomplete="new-password"
-              />
-              <input
-                type="text"
-                placeholder="昵称（选填）"
-                class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))]"
-                value={nickname()}
-                onInput={(e) => setNickname(e.currentTarget.value)}
-                autocomplete="nickname"
               />
               <button
                 type="submit"

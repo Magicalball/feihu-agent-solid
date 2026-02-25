@@ -170,14 +170,20 @@ export async function register(payload: RegisterPayload): Promise<void> {
 
 /**
  * 登出：调用 POST /api/auth/logout 使 refreshToken 失效，并清空本地。
+ * 后端要求请求体带 refreshToken，仅当本地存在 refreshToken 时才请求接口。
  */
 export async function logout(): Promise<void> {
   const access = getStoredAccessToken();
+  const refresh = getStoredRefreshToken();
   try {
-    if (access) {
+    if (access && refresh) {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${access}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${access}`,
+        },
+        body: JSON.stringify({ refreshToken: refresh }),
       });
     }
   } finally {

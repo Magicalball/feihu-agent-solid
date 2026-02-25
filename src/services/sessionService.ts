@@ -1,25 +1,24 @@
 // 会话服务（游客模式）
-// 负责会话的本地存储操作：创建、读取、更新、删除
+// 负责会话的本地存储操作：按 guestUserId 隔离，创建、读取、更新、删除
 
 import type { Session, LocalSessionStorage } from '../types/session';
 import type { Message } from '../types/message';
-import { SESSIONS_STORAGE_KEY, getSessionMessagesKey, STORAGE_VERSION } from '../constants/storage';
-import { getOrCreateUserId } from './userService';
+import { getSessionsStorageKey, getSessionMessagesKey, STORAGE_VERSION } from '../constants/storage';
 
 /**
- * 从 localStorage 加载会话列表
- * @returns 会话列表
+ * 从 localStorage 加载指定游客的会话列表
+ * @param guestUserId 游客用户 ID，用于隔离存储
  */
-export const fetchSessions = (): Session[] => {
+export const fetchSessions = (guestUserId: string): Session[] => {
   try {
-    const data = localStorage.getItem(SESSIONS_STORAGE_KEY);
+    const key = getSessionsStorageKey(guestUserId);
+    const data = localStorage.getItem(key);
     if (!data) {
       return [];
     }
     
     const storage: LocalSessionStorage = JSON.parse(data);
     
-    // 验证版本号
     if (storage.version !== STORAGE_VERSION) {
       console.warn('存储版本不匹配，可能需要迁移');
     }
@@ -32,42 +31,38 @@ export const fetchSessions = (): Session[] => {
 };
 
 /**
- * 保存会话列表到 localStorage
- * @param sessions 会话列表
- * @param currentSessionId 当前激活的会话 ID
+ * 保存会话列表到 localStorage（按游客隔离）
  */
-export const saveSessions = (sessions: Session[], currentSessionId: string | null): void => {
+export const saveSessions = (
+  guestUserId: string,
+  sessions: Session[],
+  currentSessionId: string | null
+): void => {
   try {
+    const key = getSessionsStorageKey(guestUserId);
     const storage: LocalSessionStorage = {
       sessions,
       currentSessionId,
       version: STORAGE_VERSION,
     };
-    
-    localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(storage));
+    localStorage.setItem(key, JSON.stringify(storage));
   } catch (error) {
     console.error('保存会话列表失败:', error);
-    
-    // 如果是存储空间不足，抛出错误
     if (error instanceof DOMException && error.name === 'QuotaExceededError') {
       throw new Error('存储空间不足，请清理旧会话或登录以使用服务器存储');
     }
-    
     throw error;
   }
 };
 
 /**
- * 获取当前激活的会话 ID
- * @returns 当前会话 ID 或 null
+ * 获取当前激活的会话 ID（按游客隔离）
  */
-export const getCurrentSessionId = (): string | null => {
+export const getCurrentSessionId = (guestUserId: string): string | null => {
   try {
-    const data = localStorage.getItem(SESSIONS_STORAGE_KEY);
-    if (!data) {
-      return null;
-    }
-    
+    const key = getSessionsStorageKey(guestUserId);
+    const data = localStorage.getItem(key);
+    if (!data) return null;
     const storage: LocalSessionStorage = JSON.parse(data);
     return storage.currentSessionId || null;
   } catch (error) {
@@ -77,20 +72,18 @@ export const getCurrentSessionId = (): string | null => {
 };
 
 /**
- * 设置当前激活的会话 ID
- * @param sessionId 会话 ID
+ * 设置当前激活的会话 ID（按游客隔离）
  */
-export const setCurrentSessionId = (sessionId: string | null): void => {
+export const setCurrentSessionId = (guestUserId: string, sessionId: string | null): void => {
   try {
-    const data = localStorage.getItem(SESSIONS_STORAGE_KEY);
-    const storage: LocalSessionStorage = data 
+    const key = getSessionsStorageKey(guestUserId);
+    const data = localStorage.getItem(key);
+    const storage: LocalSessionStorage = data
       ? JSON.parse(data)
       : { sessions: [], currentSessionId: null, version: STORAGE_VERSION };
-    
     storage.currentSessionId = sessionId;
     storage.version = STORAGE_VERSION;
-    
-    localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(storage));
+    localStorage.setItem(key, JSON.stringify(storage));
   } catch (error) {
     console.error('设置当前会话 ID 失败:', error);
     throw error;
@@ -98,99 +91,83 @@ export const setCurrentSessionId = (sessionId: string | null): void => {
 };
 
 /**
- * 创建新会话
- * @param name 会话名称（可选，不提供时使用默认名称）
- * @returns 新创建的会话
+ * 创建新会话（游客模式，写入当前游客的存储）
+ * @param guestUserId 游客用户 ID
+ * @param name 会话名称（可选）
  */
-export const createSession = (name?: string): Session => {
-  const userId = getOrCreateUserId();
+export const createSession = (guestUserId: string, name?: string): Session => {
   const now = Date.now();
   const sessionId = `session-${now}-${Math.random().toString(36).substring(2, 11)}`;
-  
   const session: Session = {
     id: sessionId,
     name: name || `会话 ${new Date(now).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}`,
-    userId,
+    userId: guestUserId,
     currentAgentId: null,
     createdAt: now,
     updatedAt: now,
     messageCount: 0,
-    isLocal: true, // 游客模式标记为本地会话
+    isLocal: true,
   };
-  
-  // 添加到会话列表
-  const sessions = fetchSessions();
-  sessions.unshift(session); // 新会话添加到列表顶部
-  saveSessions(sessions, sessionId);
-  
+  const sessions = fetchSessions(guestUserId);
+  sessions.unshift(session);
+  saveSessions(guestUserId, sessions, sessionId);
   return session;
 };
 
 /**
- * 更新会话名称
- * @param sessionId 会话 ID
- * @param name 新名称
- * @returns 更新后的会话
+ * 更新会话名称（游客模式）
  */
-export const updateSessionName = (sessionId: string, name: string): Session => {
-  const sessions = fetchSessions();
+export const updateSessionName = (
+  guestUserId: string,
+  sessionId: string,
+  name: string
+): Session => {
+  const sessions = fetchSessions(guestUserId);
   const sessionIndex = sessions.findIndex(s => s.id === sessionId);
-  
   if (sessionIndex === -1) {
     throw new Error(`会话 ${sessionId} 不存在`);
   }
-  
   const session = sessions[sessionIndex];
   session.name = name;
   session.updatedAt = Date.now();
-  
-  saveSessions(sessions, getCurrentSessionId());
-
+  saveSessions(guestUserId, sessions, getCurrentSessionId(guestUserId));
   return session;
 };
 
 /**
- * 更新会话的当前 Agent ID（用于同一会话内保留选择、切换回来恢复）
+ * 更新会话的当前 Agent ID（游客模式）
  */
-export const updateSessionCurrentAgentId = (sessionId: string, currentAgentId: string | null): void => {
-  const sessions = fetchSessions();
+export const updateSessionCurrentAgentId = (
+  guestUserId: string,
+  sessionId: string,
+  currentAgentId: string | null
+): void => {
+  const sessions = fetchSessions(guestUserId);
   const sessionIndex = sessions.findIndex(s => s.id === sessionId);
   if (sessionIndex === -1) return;
   sessions[sessionIndex].currentAgentId = currentAgentId;
   sessions[sessionIndex].updatedAt = Date.now();
-  saveSessions(sessions, getCurrentSessionId());
+  saveSessions(guestUserId, sessions, getCurrentSessionId(guestUserId));
 };
 
 /**
- * 删除会话
- * @param sessionId 会话 ID
+ * 删除会话（游客模式）
  */
-export const deleteSession = (sessionId: string): void => {
-  // 删除会话
-  const sessions = fetchSessions();
+export const deleteSession = (guestUserId: string, sessionId: string): void => {
+  const sessions = fetchSessions(guestUserId);
   const filteredSessions = sessions.filter(s => s.id !== sessionId);
-  
   if (filteredSessions.length === sessions.length) {
     throw new Error(`会话 ${sessionId} 不存在`);
   }
-  
-  // 如果删除的是当前会话，切换到其他会话或设为 null
-  const currentSessionId = getCurrentSessionId();
-  let newCurrentSessionId = currentSessionId;
-  
-  if (currentSessionId === sessionId) {
-    newCurrentSessionId = filteredSessions.length > 0 ? filteredSessions[0].id : null;
-  }
-  
-  saveSessions(filteredSessions, newCurrentSessionId);
-  
-  // 删除会话消息
+  const current = getCurrentSessionId(guestUserId);
+  const newCurrent = current === sessionId
+    ? (filteredSessions.length > 0 ? filteredSessions[0].id : null)
+    : current;
+  saveSessions(guestUserId, filteredSessions, newCurrent);
   try {
-    const messagesKey = getSessionMessagesKey(sessionId);
-    localStorage.removeItem(messagesKey);
+    localStorage.removeItem(getSessionMessagesKey(sessionId));
   } catch (error) {
     console.warn('删除会话消息失败:', error);
-    // 不抛出错误，因为会话已删除
   }
 };
 
@@ -220,40 +197,35 @@ export const fetchSessionHistory = (sessionId: string): Message[] => {
  * 保存会话消息到 localStorage
  * @param sessionId 会话 ID
  * @param messages 消息列表
+ * @param guestUserId 游客用户 ID；传入时同时更新该游客会话列表中的 messageCount
  */
-export const saveSessionMessages = (sessionId: string, messages: Message[]): void => {
+export const saveSessionMessages = (
+  sessionId: string,
+  messages: Message[],
+  guestUserId?: string
+): void => {
   try {
     const messagesKey = getSessionMessagesKey(sessionId);
-    
-    // 验证消息数组
     if (!Array.isArray(messages)) {
       throw new Error('消息数据格式错误');
     }
-    
     localStorage.setItem(messagesKey, JSON.stringify(messages));
-    
-    // 更新会话的消息数量
-    const sessions = fetchSessions();
-    const sessionIndex = sessions.findIndex(s => s.id === sessionId);
-    
-    if (sessionIndex !== -1) {
-      sessions[sessionIndex].messageCount = messages.length;
-      sessions[sessionIndex].updatedAt = Date.now();
-      saveSessions(sessions, getCurrentSessionId());
+
+    if (guestUserId) {
+      const sessions = fetchSessions(guestUserId);
+      const sessionIndex = sessions.findIndex(s => s.id === sessionId);
+      if (sessionIndex !== -1) {
+        sessions[sessionIndex].messageCount = messages.length;
+        sessions[sessionIndex].updatedAt = Date.now();
+        saveSessions(guestUserId, sessions, getCurrentSessionId(guestUserId));
+      }
     }
   } catch (error) {
     console.error(`保存会话 ${sessionId} 消息失败:`, error);
-    
-    // 如果是存储空间不足，抛出更友好的错误
     if (error instanceof DOMException && error.name === 'QuotaExceededError') {
       throw new Error('额度不足，请清理旧会话或登录以体验全部功能');
     }
-    
-    // 如果是其他错误，包装为通用错误
-    if (error instanceof Error) {
-      throw error;
-    }
-    
+    if (error instanceof Error) throw error;
     throw new Error('保存会话消息失败');
   }
 };

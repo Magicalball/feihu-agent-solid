@@ -6,7 +6,7 @@ import { createMemo, createSignal, Show, For, createEffect, onCleanup } from 'so
 import { Dynamic, Portal } from 'solid-js/web';
 import { FiX, FiPlus, FiLogIn, FiLogOut, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
 import { VsLayoutSidebarLeft } from 'solid-icons/vs';
-import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isAuthenticated, isSessionLoading } from '../stores/sessionStore';
+import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isAuthenticated, isSessionLoading, clearSessionState } from '../stores/sessionStore';
 import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
 import { showLogin, userProfile, setUserProfile } from '../stores/appStore';
@@ -493,15 +493,14 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   };
 
   const handleSessionClick = async (sessionId: string) => {
-    // 如果正在加载或点击的是当前会话，直接返回
-    if (isSessionLoading() || sessionId === currentId()) {
+    if (isSessionLoading()) return;
+    if (sessionId === currentId()) {
+      showToast('当前已是该会话', 'info', 1500);
       return;
     }
-    
     try {
       await switchToSession(sessionId);
     } catch (error) {
-      // 错误已在 switchToSession 中处理并显示 Toast
       console.error('切换会话失败:', error);
     }
   };
@@ -530,6 +529,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
 
   const handleLogout = async () => {
     await logout();
+    clearSessionState();
     setUserProfile(null);
     showLogin();
   };
@@ -793,7 +793,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
               isCollapsed={props.isCollapsed}
               profile={profile()}
               onLogout={handleLogout}
-              onSettings={() => showToast('设置功能待实现', 'info', 2000)}
+              onSettings={() => showToast('该功能正在施工ing', 'info', 2000)}
             />
           )}
         </Show>

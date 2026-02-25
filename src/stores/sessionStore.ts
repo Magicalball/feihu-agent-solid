@@ -1,9 +1,10 @@
 // 会话管理 Store
-// 负责会话列表状态管理、当前会话管理、会话 CRUD 操作
+// 负责会话列表状态管理、当前会话管理；游客走本地存储（按 userId 隔离），登录走服务端 API
 
 import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { Session } from '../types/session';
+import type { ConversationItem } from '../types/session';
 import {
   fetchSessions as fetchSessionsFromService,
   getCurrentSessionId as getCurrentSessionIdFromService,
@@ -16,10 +17,38 @@ import {
   checkSessionHistoryExists as checkSessionHistoryExistsInService,
   updateSessionCurrentAgentId as updateSessionCurrentAgentIdInService,
 } from '../services/sessionService';
+import {
+  fetchConversationsPage,
+  createConversation,
+  updateConversation,
+  deleteConversation,
+} from '../services/conversationService';
+import { getOrCreateUserId } from '../services/userService';
+import {
+  getCurrentConversationIdFromStorage,
+  setCurrentConversationIdToStorage,
+} from '../constants/storage';
 import { loadSessionMessages, getCurrentMessages, clearCurrentAgent } from './chatStore';
 import { clearSelectedAgent, selectAgent } from './agentStore';
 import { showToast } from './toastStore';
 import { userProfile } from './appStore';
+
+function parseUtcToTs(iso: string | undefined): number {
+  return iso ? new Date(iso).getTime() : 0;
+}
+
+function mapConversationToSession(item: ConversationItem, userId: string): Session {
+  return {
+    id: String(item.id),
+    name: item.title || '新对话',
+    userId,
+    currentAgentId: item.agentId ?? null,
+    createdAt: parseUtcToTs(item.createdAt),
+    updatedAt: parseUtcToTs(item.updatedAt),
+    messageCount: 0,
+    isLocal: false,
+  };
+}
 
 // 会话列表
 export const [sessions, setSessions] = createStore<Session[]>([]);
@@ -43,57 +72,45 @@ export const isAuthenticated = (): boolean => !!userProfile();
 export const [isSessionLoading, setIsSessionLoading] = createSignal(false);
 
 /**
+ * 清空会话状态（登出时调用，避免切换账户后残留）
+ */
+export const clearSessionState = (): void => {
+  setSessions([]);
+  setCurrentSessionId(null);
+};
+
+/**
  * 初始化会话列表
- * 加载本地会话列表，如果没有则创建默认会话
+ * 游客：从 localStorage 按 guestUserId 拉取；登录：从服务端 GET /api/conversations 拉取
  */
 export const initializeSessions = async (): Promise<void> => {
   try {
-    // 注意：不需要数据迁移
-    // 旧数据存储在服务器端（基于 agentId），游客模式无法访问
-    // 新数据首次在 localStorage 存储（基于 sessionId），不存在旧格式数据需要迁移
-    
-    const loadedSessions = fetchSessionsFromService();
-    const loadedCurrentSessionId = getCurrentSessionIdFromService();
-    
-    if (loadedSessions.length === 0) {
-      // 如果没有会话，创建默认会话
-      const defaultSession = createSessionInService('默认会话');
-      // 初始化时直接设置整个数组是合理的
-      setSessions([defaultSession]);
-      setCurrentSessionId(defaultSession.id);
-      setCurrentSessionIdToService(defaultSession.id);
-
-      // 初始化消息为空
-      loadSessionMessages([]);
-    } else {
-      // 加载已有会话
+    const profile = userProfile();
+    if (profile) {
+      // 登录模式：从服务端拉取当前用户会话列表
+      const page = await fetchConversationsPage(0, 20);
+      const userIdStr = String(profile.id);
+      const loadedSessions: Session[] = page.list.map(item => mapConversationToSession(item, userIdStr));
       setSessions(loadedSessions);
-      
-      // 设置当前会话
-      let activeSessionId: string;
-      if (loadedCurrentSessionId) {
-        const sessionExists = loadedSessions.some(s => s.id === loadedCurrentSessionId);
-        if (sessionExists) {
-          activeSessionId = loadedCurrentSessionId;
-          setCurrentSessionId(activeSessionId);
-        } else {
-          // 如果当前会话不存在，切换到第一个会话
-          activeSessionId = loadedSessions[0].id;
-          setCurrentSessionId(activeSessionId);
-          setCurrentSessionIdToService(activeSessionId);
-        }
-      } else {
-        // 如果没有当前会话，设置为第一个
-        activeSessionId = loadedSessions[0].id;
-        setCurrentSessionId(activeSessionId);
-        setCurrentSessionIdToService(activeSessionId);
-      }
 
-      // 加载当前会话的历史消息
+      let activeSessionId: string;
+      const storedId = getCurrentConversationIdFromStorage(profile.id);
+      if (storedId && loadedSessions.some(s => s.id === storedId)) {
+        activeSessionId = storedId;
+      } else {
+        activeSessionId = loadedSessions.length > 0 ? loadedSessions[0].id : '';
+      }
+      setCurrentSessionId(activeSessionId || null);
+      setCurrentConversationIdToStorage(profile.id, activeSessionId || null);
+
+      if (loadedSessions.length === 0) {
+        loadSessionMessages([]);
+        clearSelectedAgent();
+        clearCurrentAgent();
+        return;
+      }
       const messages = fetchSessionHistoryFromService(activeSessionId);
       loadSessionMessages(messages);
-
-      // 恢复该会话的 agent 选择状态
       const activeSession = loadedSessions.find(s => s.id === activeSessionId);
       if (activeSession?.currentAgentId) {
         await selectAgent(activeSession.currentAgentId);
@@ -101,6 +118,40 @@ export const initializeSessions = async (): Promise<void> => {
         clearSelectedAgent();
         clearCurrentAgent();
       }
+      return;
+    }
+
+    // 游客模式：按 guestUserId 隔离的本地存储
+    const guestUserId = getOrCreateUserId();
+    const loadedSessions = fetchSessionsFromService(guestUserId);
+    const loadedCurrentSessionId = getCurrentSessionIdFromService(guestUserId);
+
+    if (loadedSessions.length === 0) {
+      const defaultSession = createSessionInService(guestUserId, '默认会话');
+      setSessions([defaultSession]);
+      setCurrentSessionId(defaultSession.id);
+      setCurrentSessionIdToService(guestUserId, defaultSession.id);
+      loadSessionMessages([]);
+      return;
+    }
+
+    setSessions(loadedSessions);
+    let activeSessionId: string;
+    if (loadedCurrentSessionId && loadedSessions.some(s => s.id === loadedCurrentSessionId)) {
+      activeSessionId = loadedCurrentSessionId;
+    } else {
+      activeSessionId = loadedSessions[0].id;
+      setCurrentSessionIdToService(guestUserId, activeSessionId);
+    }
+    setCurrentSessionId(activeSessionId);
+    const messages = fetchSessionHistoryFromService(activeSessionId);
+    loadSessionMessages(messages);
+    const activeSession = loadedSessions.find(s => s.id === activeSessionId);
+    if (activeSession?.currentAgentId) {
+      await selectAgent(activeSession.currentAgentId);
+    } else {
+      clearSelectedAgent();
+      clearCurrentAgent();
     }
   } catch (error) {
     console.error('初始化会话失败:', error);
@@ -110,21 +161,29 @@ export const initializeSessions = async (): Promise<void> => {
 
 /**
  * 创建新会话并切换
- * @param name 会话名称（可选）
+ * 游客：本地创建；登录：POST /api/conversations
  */
 export const createAndSwitchSession = async (name?: string): Promise<void> => {
+  const profile = userProfile();
   setIsSessionLoading(true);
   try {
-    const newSession = createSessionInService(name);
-    
-    // 添加到会话列表顶部
-    setSessions(produce((draft) => {
-      draft.unshift(newSession);
-    }));
-    
-    // 切换到新会话
+    if (profile) {
+      const created = await createConversation({ title: name || '新对话' });
+      const userIdStr = String(profile.id);
+      const newSession = mapConversationToSession(created, userIdStr);
+      setSessions(produce(draft => { draft.unshift(newSession); }));
+      setCurrentSessionId(newSession.id);
+      setCurrentConversationIdToStorage(profile.id, newSession.id);
+      loadSessionMessages([]);
+      clearSelectedAgent();
+      clearCurrentAgent();
+      showToast('新会话已创建', 'success', 2000);
+      return;
+    }
+    const guestUserId = getOrCreateUserId();
+    const newSession = createSessionInService(guestUserId, name);
+    setSessions(produce(draft => { draft.unshift(newSession); }));
     await switchToSession(newSession.id);
-    
     showToast('新会话已创建', 'success', 2000);
   } catch (error) {
     console.error('创建会话失败:', error);
@@ -137,7 +196,8 @@ export const createAndSwitchSession = async (name?: string): Promise<void> => {
 };
 
 /**
- * 更新当前会话的 Agent 选择并持久化（选择/清除 agent 时调用，同一会话内保留、切换回来可恢复）
+ * 更新当前会话的 Agent 选择并持久化（选择/清除 agent 时调用）
+ * 游客：写回本地；登录：仅更新本地 store（后端 PATCH 仅支持 title）
  */
 export const updateCurrentSessionAgentId = (agentId: string | null): void => {
   const sid = currentSessionId();
@@ -146,45 +206,40 @@ export const updateCurrentSessionAgentId = (agentId: string | null): void => {
   if (idx === -1) return;
   setSessions(idx, 'currentAgentId', agentId);
   setSessions(idx, 'updatedAt', Date.now());
-  updateSessionCurrentAgentIdInService(sid, agentId);
+  if (isGuestMode()) {
+    updateSessionCurrentAgentIdInService(getOrCreateUserId(), sid, agentId);
+  }
 };
 
 /**
  * 切换会话
- * @param sessionId 会话 ID
+ * 登录模式会持久化当前会话 ID 到 localStorage（按用户隔离）。
+ * 不 await selectAgent，避免拉取参数接口挂起导致 finally 不执行、isSessionLoading 长期为 true 阻塞整列点击。
  */
 export const switchToSession = async (sessionId: string): Promise<void> => {
-  // 如果正在加载，避免重复切换
-  if (isSessionLoading()) {
-    return;
-  }
-  
-  // 如果切换的是当前会话，直接返回（避免无效操作）
-  if (currentSessionId() === sessionId) {
-    return;
-  }
-  
+  if (isSessionLoading()) return;
+  if (currentSessionId() === sessionId) return;
+
   setIsSessionLoading(true);
   try {
     const session = sessions.find(s => s.id === sessionId);
     if (!session) {
       throw new Error(`会话 ${sessionId} 不存在`);
     }
-    
-    // 保存当前会话的消息（如果有）
     await saveCurrentSessionMessages();
-    
-    // 切换会话 ID
+
     setCurrentSessionId(sessionId);
-    setCurrentSessionIdToService(sessionId);
-    
-    // 加载新会话的消息
+    const profile = userProfile();
+    if (profile) {
+      setCurrentConversationIdToStorage(profile.id, sessionId);
+    } else {
+      setCurrentSessionIdToService(getOrCreateUserId(), sessionId);
+    }
+
     const messages = fetchSessionHistoryFromService(sessionId);
     loadSessionMessages(messages);
-
-    // 恢复目标会话的 agent 选择状态（切换回来时保留该会话之前的选择）
     if (session.currentAgentId) {
-      await selectAgent(session.currentAgentId);
+      void selectAgent(session.currentAgentId);
     } else {
       clearSelectedAgent();
       clearCurrentAgent();
@@ -201,28 +256,29 @@ export const switchToSession = async (sessionId: string): Promise<void> => {
 
 /**
  * 更新会话名称
- * @param sessionId 会话 ID
- * @param name 新名称
+ * 游客：写回本地；登录：PATCH /api/conversations/{id}
  */
 export const updateSessionName = async (sessionId: string, name: string): Promise<void> => {
+  const trimmedName = name.trim();
+  if (trimmedName.length === 0) throw new Error('会话名称不能为空');
+  if (trimmedName.length > 50) throw new Error('会话名称不能超过50个字符');
+
   try {
-    // 验证名称
-    const trimmedName = name.trim();
-    if (trimmedName.length === 0) {
-      throw new Error('会话名称不能为空');
+    if (userProfile()) {
+      const updated = await updateConversation(Number(sessionId), { title: trimmedName });
+      const userIdStr = String(updated.userId);
+      const session: Session = mapConversationToSession(updated, userIdStr);
+      const sessionIndex = sessions.findIndex(s => s.id === sessionId);
+      if (sessionIndex !== -1) {
+        setSessions(sessionIndex, session);
+      }
+    } else {
+      const updatedSession = updateSessionNameInService(getOrCreateUserId(), sessionId, trimmedName);
+      const sessionIndex = sessions.findIndex(s => s.id === sessionId);
+      if (sessionIndex !== -1) {
+        setSessions(sessionIndex, updatedSession);
+      }
     }
-    if (trimmedName.length > 50) {
-      throw new Error('会话名称不能超过50个字符');
-    }
-    
-    const updatedSession = updateSessionNameInService(sessionId, trimmedName);
-    
-    // 更新 Store 中的会话
-    const sessionIndex = sessions.findIndex(s => s.id === sessionId);
-    if (sessionIndex !== -1) {
-      setSessions(sessionIndex, updatedSession);
-    }
-    
     showToast('会话名称已更新', 'success', 2000);
   } catch (error) {
     console.error('更新会话名称失败:', error);
@@ -234,34 +290,29 @@ export const updateSessionName = async (sessionId: string, name: string): Promis
 
 /**
  * 删除会话
- * @param sessionId 会话 ID
+ * 游客：从本地删除；登录：DELETE /api/conversations/{id}
  */
 export const deleteSession = async (sessionId: string): Promise<void> => {
   setIsSessionLoading(true);
   try {
-    // 如果删除的是当前会话，需要先切换
     if (currentSessionId() === sessionId) {
-      const remainingSessions = sessions.filter(s => s.id !== sessionId);
-      if (remainingSessions.length > 0) {
-        // 切换到其他会话
-        await switchToSession(remainingSessions[0].id);
+      const remaining = sessions.filter(s => s.id !== sessionId);
+      if (remaining.length > 0) {
+        await switchToSession(remaining[0].id);
       } else {
-        // 如果没有其他会话，创建新会话
         await createAndSwitchSession('默认会话');
       }
     }
-    
-    // 删除会话
-    deleteSessionInService(sessionId);
-    
-    // 从 Store 中移除
-    setSessions(produce((draft) => {
+
+    if (userProfile()) {
+      await deleteConversation(Number(sessionId));
+    } else {
+      deleteSessionInService(getOrCreateUserId(), sessionId);
+    }
+    setSessions(produce(draft => {
       const index = draft.findIndex(s => s.id === sessionId);
-      if (index !== -1) {
-        draft.splice(index, 1);
-      }
+      if (index !== -1) draft.splice(index, 1);
     }));
-    
     showToast('会话已删除', 'success', 2000);
   } catch (error) {
     console.error('删除会话失败:', error);
@@ -274,21 +325,16 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
 };
 
 /**
- * 保存当前会话的消息
- * 内部方法，在切换会话时调用
+ * 保存当前会话的消息（切换会话前调用）
+ * 游客：同时更新该游客会话列表中的 messageCount；登录：仅写消息到本地（按会话 ID 存）
  */
 const saveCurrentSessionMessages = async (): Promise<void> => {
   const sessionId = currentSessionId();
   if (!sessionId) return;
-  
   try {
-    // 从 chatStore 获取当前消息
     const messages = getCurrentMessages();
-    
-    // 保存到本地存储
-    saveSessionMessagesToService(sessionId, messages);
-    
-    // 更新会话的消息数量
+    const guestUserId = isGuestMode() ? getOrCreateUserId() : undefined;
+    saveSessionMessagesToService(sessionId, messages, guestUserId);
     const sessionIndex = sessions.findIndex(s => s.id === sessionId);
     if (sessionIndex !== -1) {
       setSessions(sessionIndex, {
@@ -298,7 +344,6 @@ const saveCurrentSessionMessages = async (): Promise<void> => {
     }
   } catch (error) {
     console.warn('保存当前会话消息失败:', error);
-    // 不抛出错误，避免影响会话切换
   }
 };
 

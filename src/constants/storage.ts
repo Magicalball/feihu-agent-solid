@@ -13,14 +13,53 @@ export const USER_PROFILE_KEY = 'agent_user_profile';
 /** 是否已走过 Start，再次进入时跳过欢迎页 */
 export const HAS_STARTED_KEY = 'agent_has_started';
 
-// 会话相关存储键名
-/** 会话列表存储键名 */
-export const SESSIONS_STORAGE_KEY = 'agent_sessions';
+// 会话相关存储键名（按账户隔离）
+/**
+ * 游客模式：按本地用户 ID 隔离会话列表，避免多账户共用
+ * @param guestUserId 游客用户 ID（如 getOrCreateUserId()）
+ */
+export const getSessionsStorageKey = (guestUserId: string): string => {
+  return `agent_sessions_${guestUserId}`;
+};
 
 /**
- * 获取会话消息存储键名
- * @param sessionId 会话 ID
- * @returns 存储键名
+ * 登录模式：当前选中的会话 ID，按用户隔离（便于刷新后恢复）
+ * @param userId 登录用户 ID（如 userProfile().id）
+ */
+export const getCurrentConversationIdKey = (userId: number): string => {
+  return `agent_current_conversation_${userId}`;
+};
+
+/**
+ * 获取登录用户当前会话 ID（localStorage）
+ */
+export const getCurrentConversationIdFromStorage = (userId: number): string | null => {
+  try {
+    return localStorage.getItem(getCurrentConversationIdKey(userId));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * 设置登录用户当前会话 ID（localStorage）
+ */
+export const setCurrentConversationIdToStorage = (userId: number, conversationId: string | null): void => {
+  try {
+    const key = getCurrentConversationIdKey(userId);
+    if (conversationId == null) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, conversationId);
+    }
+  } catch {
+    // ignore
+  }
+};
+
+/**
+ * 获取会话消息存储键名（会话维度，游客与登录均可用）
+ * @param sessionId 会话 ID（游客为 session-xxx，登录为服务端 id 字符串）
  */
 export const getSessionMessagesKey = (sessionId: string): string => {
   return `agent_session_messages_${sessionId}`;

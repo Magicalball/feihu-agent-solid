@@ -65,3 +65,34 @@ export interface LocalSessionStorage {
   version: string;
 }
 
+// ---------- 服务端会话 API（登录模式，与后端 /api/conversations 一致） ----------
+
+/** 服务端返回的单条会话（驼峰与后端 DTO 一致） */
+export interface ConversationItem {
+  id: number;
+  userId: number;
+  agentId: string | null;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 分页结果 */
+export interface ConversationPageResult {
+  page: number;
+  size: number;
+  total: number;
+  list: ConversationItem[];
+}
+
+/** 创建会话请求体 */
+export interface CreateConversationRequest {
+  agentId?: string | null;
+  title?: string | null;
+}
+
+/** 更新会话请求体（仅标题） */
+export interface UpdateConversationRequest {
+  title: string;
+}
+
