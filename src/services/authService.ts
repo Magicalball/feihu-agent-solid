@@ -18,6 +18,7 @@ import type {
   RefreshResponseData,
   LockedUntilData,
 } from '../types/auth';
+import { isFromWechatWork, setWechatWorkLoggedOutFlag } from '../utils/wechatWork';
 
 async function parseResponse<T>(res: Response): Promise<T> {
   const body = (await res.json().catch(() => ({}))) as ApiResponse<T>;
@@ -157,6 +158,24 @@ export async function login(credentials: LoginCredentials): Promise<UserProfile>
 }
 
 /**
+ * 企业微信 code 换 token（对接文档一）：
+ * POST /api/auth/wechat-work，body { code }，响应与普通登录一致（data.accessToken、refreshToken、user、mustChangePassword）。
+ * 错误：400 参数无效、401 授权码无效/过期、403 非企业成员或账户锁定、409 已绑定其它账号、502/503 企业微信或配置异常；前端展示 body.message。
+ */
+export async function loginWithWechatWorkCode(code: string): Promise<UserProfile> {
+  const res = await fetch(`${API_BASE_URL}/auth/wechat-work`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+  const data = await parseResponse<LoginResponseData>(res);
+  setTokens(data.accessToken, data.refreshToken);
+  const user: UserProfile = { ...data.user, mustChangePassword: data.mustChangePassword ?? data.user.mustChangePassword ?? false };
+  setProfile(user);
+  return user;
+}
+
+/**
  * 注册：仅调用接口，不写入 Token。
  */
 export async function register(payload: RegisterPayload): Promise<void> {
@@ -171,6 +190,7 @@ export async function register(payload: RegisterPayload): Promise<void> {
 /**
  * 登出：调用 POST /api/auth/logout 使 refreshToken 失效，并清空本地。
  * 后端要求请求体带 refreshToken，仅当本地存在 refreshToken 时才请求接口。
+ * 企业微信内登出时设置「已主动退出」标记，以便登录页展示「企业微信登录 / 使用账号登录」选择而非自动跳转。
  */
 export async function logout(): Promise<void> {
   const access = getStoredAccessToken();
@@ -188,6 +208,7 @@ export async function logout(): Promise<void> {
     }
   } finally {
     clearAuthStorage();
+    if (isFromWechatWork()) setWechatWorkLoggedOutFlag();
   }
 }
 

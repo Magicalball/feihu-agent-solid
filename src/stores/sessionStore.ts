@@ -1,21 +1,14 @@
 // 会话管理 Store
-// 负责会话列表状态管理、当前会话管理；游客走本地存储（按 userId 隔离），登录走服务端 API
+// 负责会话列表状态管理、当前会话管理；游客仅内存不持久化（刷新即清空），登录走服务端 API
 
 import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { Session } from '../types/session';
 import type { ConversationItem } from '../types/session';
 import {
-  fetchSessions as fetchSessionsFromService,
-  getCurrentSessionId as getCurrentSessionIdFromService,
-  setCurrentSessionId as setCurrentSessionIdToService,
-  createSession as createSessionInService,
-  updateSessionName as updateSessionNameInService,
-  deleteSession as deleteSessionInService,
   fetchSessionHistory as fetchSessionHistoryFromService,
   saveSessionMessages as saveSessionMessagesToService,
   checkSessionHistoryExists as checkSessionHistoryExistsInService,
-  updateSessionCurrentAgentId as updateSessionCurrentAgentIdInService,
 } from '../services/sessionService';
 import {
   fetchConversationsPage,
@@ -27,7 +20,9 @@ import { getOrCreateUserId } from '../services/userService';
 import {
   getCurrentConversationIdFromStorage,
   setCurrentConversationIdToStorage,
+  getSessionsStorageKey,
 } from '../constants/storage';
+import type { Message } from '../types/message';
 import { loadSessionMessages, getCurrentMessages, clearCurrentAgent } from './chatStore';
 import { clearSelectedAgent, selectAgent } from './agentStore';
 import { showToast } from './toastStore';
@@ -68,6 +63,24 @@ export const isGuestMode = (): boolean => !userProfile();
 /** @deprecated 请使用 !isGuestMode() 或 appStore.userProfile；保留仅为兼容 */
 export const isAuthenticated = (): boolean => !!userProfile();
 
+/** 游客模式：会话消息仅存内存，不写 localStorage，刷新即清空 */
+let guestMessagesMap: Record<string, Message[]> = {};
+
+function createGuestSessionInMemory(name?: string): Session {
+  const now = Date.now();
+  const id = `session-${now}-${Math.random().toString(36).substring(2, 11)}`;
+  return {
+    id,
+    name: name || '默认会话',
+    userId: getOrCreateUserId(),
+    currentAgentId: null,
+    createdAt: now,
+    updatedAt: now,
+    messageCount: 0,
+    isLocal: true,
+  };
+}
+
 // 会话操作加载状态
 export const [isSessionLoading, setIsSessionLoading] = createSignal(false);
 
@@ -77,6 +90,7 @@ export const [isSessionLoading, setIsSessionLoading] = createSignal(false);
 export const clearSessionState = (): void => {
   setSessions([]);
   setCurrentSessionId(null);
+  guestMessagesMap = {};
 };
 
 /**
@@ -121,38 +135,20 @@ export const initializeSessions = async (): Promise<void> => {
       return;
     }
 
-    // 游客模式：按 guestUserId 隔离的本地存储
-    const guestUserId = getOrCreateUserId();
-    const loadedSessions = fetchSessionsFromService(guestUserId);
-    const loadedCurrentSessionId = getCurrentSessionIdFromService(guestUserId);
-
-    if (loadedSessions.length === 0) {
-      const defaultSession = createSessionInService(guestUserId, '默认会话');
-      setSessions([defaultSession]);
-      setCurrentSessionId(defaultSession.id);
-      setCurrentSessionIdToService(guestUserId, defaultSession.id);
-      loadSessionMessages([]);
-      return;
+    // 游客模式：不持久化，仅内存；刷新即清空；顺带清理旧存储键
+    guestMessagesMap = {};
+    try {
+      const guestUserId = getOrCreateUserId();
+      localStorage.removeItem(getSessionsStorageKey(guestUserId));
+    } catch {
+      // ignore
     }
-
-    setSessions(loadedSessions);
-    let activeSessionId: string;
-    if (loadedCurrentSessionId && loadedSessions.some(s => s.id === loadedCurrentSessionId)) {
-      activeSessionId = loadedCurrentSessionId;
-    } else {
-      activeSessionId = loadedSessions[0].id;
-      setCurrentSessionIdToService(guestUserId, activeSessionId);
-    }
-    setCurrentSessionId(activeSessionId);
-    const messages = fetchSessionHistoryFromService(activeSessionId);
-    loadSessionMessages(messages);
-    const activeSession = loadedSessions.find(s => s.id === activeSessionId);
-    if (activeSession?.currentAgentId) {
-      await selectAgent(activeSession.currentAgentId);
-    } else {
-      clearSelectedAgent();
-      clearCurrentAgent();
-    }
+    const defaultSession = createGuestSessionInMemory('默认会话');
+    setSessions([defaultSession]);
+    setCurrentSessionId(defaultSession.id);
+    loadSessionMessages([]);
+    clearSelectedAgent();
+    clearCurrentAgent();
   } catch (error) {
     console.error('初始化会话失败:', error);
     showToast('初始化会话失败', 'error', 3000);
@@ -180,8 +176,7 @@ export const createAndSwitchSession = async (name?: string): Promise<void> => {
       showToast('新会话已创建', 'success', 2000);
       return;
     }
-    const guestUserId = getOrCreateUserId();
-    const newSession = createSessionInService(guestUserId, name);
+    const newSession = createGuestSessionInMemory(name);
     setSessions(produce(draft => { draft.unshift(newSession); }));
     await switchToSession(newSession.id);
     showToast('新会话已创建', 'success', 2000);
@@ -206,9 +201,7 @@ export const updateCurrentSessionAgentId = (agentId: string | null): void => {
   if (idx === -1) return;
   setSessions(idx, 'currentAgentId', agentId);
   setSessions(idx, 'updatedAt', Date.now());
-  if (isGuestMode()) {
-    updateSessionCurrentAgentIdInService(getOrCreateUserId(), sid, agentId);
-  }
+  // 游客仅内存已通过 setSessions 更新；登录模式后端 PATCH 仅支持 title，不持久化 agent
 };
 
 /**
@@ -232,11 +225,12 @@ export const switchToSession = async (sessionId: string): Promise<void> => {
     const profile = userProfile();
     if (profile) {
       setCurrentConversationIdToStorage(profile.id, sessionId);
-    } else {
-      setCurrentSessionIdToService(getOrCreateUserId(), sessionId);
     }
+    // 游客不写 localStorage，消息从内存取
 
-    const messages = fetchSessionHistoryFromService(sessionId);
+    const messages = isGuestMode()
+      ? (guestMessagesMap[sessionId] ?? [])
+      : fetchSessionHistoryFromService(sessionId);
     loadSessionMessages(messages);
     if (session.currentAgentId) {
       void selectAgent(session.currentAgentId);
@@ -273,10 +267,9 @@ export const updateSessionName = async (sessionId: string, name: string): Promis
         setSessions(sessionIndex, session);
       }
     } else {
-      const updatedSession = updateSessionNameInService(getOrCreateUserId(), sessionId, trimmedName);
       const sessionIndex = sessions.findIndex(s => s.id === sessionId);
       if (sessionIndex !== -1) {
-        setSessions(sessionIndex, updatedSession);
+        setSessions(sessionIndex, { name: trimmedName, updatedAt: Date.now() });
       }
     }
     showToast('会话名称已更新', 'success', 2000);
@@ -307,7 +300,7 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
     if (userProfile()) {
       await deleteConversation(Number(sessionId));
     } else {
-      deleteSessionInService(getOrCreateUserId(), sessionId);
+      delete guestMessagesMap[sessionId];
     }
     setSessions(produce(draft => {
       const index = draft.findIndex(s => s.id === sessionId);
@@ -333,8 +326,11 @@ const saveCurrentSessionMessages = async (): Promise<void> => {
   if (!sessionId) return;
   try {
     const messages = getCurrentMessages();
-    const guestUserId = isGuestMode() ? getOrCreateUserId() : undefined;
-    saveSessionMessagesToService(sessionId, messages, guestUserId);
+    if (isGuestMode()) {
+      guestMessagesMap[sessionId] = messages;
+    } else {
+      saveSessionMessagesToService(sessionId, messages, undefined);
+    }
     const sessionIndex = sessions.findIndex(s => s.id === sessionId);
     if (sessionIndex !== -1) {
       setSessions(sessionIndex, {
@@ -366,7 +362,10 @@ export const syncCurrentSessionMessages = async (): Promise<void> => {
 export const checkCurrentSessionHistoryExists = (): boolean => {
   const sessionId = currentSessionId();
   if (!sessionId) return false;
-  
+  if (isGuestMode()) {
+    const list = guestMessagesMap[sessionId];
+    return Array.isArray(list) && list.length > 0;
+  }
   return checkSessionHistoryExistsInService(sessionId);
 };
 

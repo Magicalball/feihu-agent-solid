@@ -7,11 +7,19 @@ import LoginPage from './components/LoginPage';
 import ToastContainer from './components/Toast';
 import { getOrCreateUserId } from './services/userService';
 import { hasStarted, getAccessToken, getStoredProfile, checkAuth } from './services/authService';
+import { isFromWechatWork, getWechatWorkCodeFromUrl } from './utils/wechatWork';
 
 const App: Component = () => {
   // 初始化：用户 ID；根据持久化决定是否跳过 welcome；有 token 时校验会话，无 token 且已走过 Start 视为游客（设计文档 6）
   onMount(() => {
     getOrCreateUserId();
+
+    // 企业微信授权回调：URL 带 code 时先切到登录页，由 LoginPage 用 code 换 token 并进入聊天（否则会停在 welcome 且不渲染 LoginPage）
+    if (isFromWechatWork() && getWechatWorkCodeFromUrl()) {
+      setCurrentPage('login');
+      return;
+    }
+
     if (!hasStarted() && !getAccessToken()) return;
     if (getAccessToken()) {
       checkAuth().then((result) => {

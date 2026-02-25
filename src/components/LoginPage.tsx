@@ -1,9 +1,10 @@
 /**
  * 独立登录/注册页。仅负责 UI 与用户输入；
  * 认证与跳转由 authService、appStore 完成。
+ * 企业微信内打开时：进入登录页后走企业微信鉴权分支（有 code 换 token，无 code 跳转授权），可切回账号密码登录。
  */
 import type { Component } from 'solid-js';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Show, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { showChat, setUserProfile, userProfile } from '../stores/appStore';
 import {
@@ -13,9 +14,11 @@ import {
   setHasStarted,
   forgotPassword,
   changePassword,
+  loginWithWechatWorkCode,
 } from '../services/authService';
 import type { LoginCredentials, RegisterPayload } from '../types/auth';
 import { showToast } from '../stores/toastStore';
+import { isFromWechatWork, getWechatWorkCodeFromUrl, getWechatWorkAuthUrl, isWechatWorkLoggedOut, clearWechatWorkLoggedOutFlag } from '../utils/wechatWork';
 
 type FormMode = 'login' | 'register';
 
@@ -46,6 +49,11 @@ const LoginPage: Component = () => {
   const [changePwdError, setChangePwdError] = createSignal<string | null>(null);
   const [changePwdLoading, setChangePwdLoading] = createSignal(false);
 
+  // 企业微信鉴权分支：为 true 时展示账号密码表单，否则在企业微信内展示鉴权中/跳转
+  const [showAccountForm, setShowAccountForm] = createSignal(false);
+  const [wechatLoading, setWechatLoading] = createSignal(false);
+  const [wechatError, setWechatError] = createSignal<string | null>(null);
+
   const clearFormState = () => {
     setError(null);
     setLockedUntil(null);
@@ -62,6 +70,49 @@ const LoginPage: Component = () => {
     clearFormState();
     clearInputs();
   };
+
+  onMount(() => {
+    if (!isFromWechatWork() || showAccountForm()) return;
+    const code = getWechatWorkCodeFromUrl();
+    if (code) {
+      setWechatLoading(true);
+      setWechatError(null);
+      loginWithWechatWorkCode(code)
+        .then((user) => {
+          setUserProfile(user);
+          setHasStarted();
+          clearWechatWorkLoggedOutFlag();
+          if (user.mustChangePassword) {
+            setShowAccountForm(true);
+            setChangePwdOld('');
+            setChangePwdNew('');
+            setChangePwdConfirm('');
+            setChangePwdError(null);
+            setShowChangePasswordModal(true);
+          } else {
+            try {
+              const u = new URL(window.location.href);
+              u.searchParams.delete('code');
+              u.searchParams.delete('state');
+              window.history.replaceState({}, '', u.pathname + u.search);
+            } catch {
+              window.history.replaceState({}, '', window.location.pathname);
+            }
+            showChat();
+          }
+        })
+        .catch((err: unknown) => {
+          const msg = (err as Error).message || '企业微信登录失败';
+          setWechatError(msg);
+          showToast(msg, 'error', 3000);
+        })
+        .finally(() => setWechatLoading(false));
+      return;
+    }
+    if (isWechatWorkLoggedOut()) return;
+    setWechatLoading(true);
+    window.location.href = getWechatWorkAuthUrl();
+  });
 
   const handleLogin = async (e: Event) => {
     e.preventDefault();
@@ -89,6 +140,7 @@ const LoginPage: Component = () => {
         setChangePwdError(null);
         setShowChangePasswordModal(true);
       } else {
+        clearWechatWorkLoggedOutFlag();
         showChat();
       }
     } catch (err: unknown) {
@@ -138,6 +190,7 @@ const LoginPage: Component = () => {
 
   const handleGuestContinue = () => {
     setHasStarted();
+    clearWechatWorkLoggedOutFlag();
     showChat();
   };
 
@@ -181,6 +234,7 @@ const LoginPage: Component = () => {
     setChangePwdNew('');
     setChangePwdConfirm('');
     setChangePwdError(null);
+    clearWechatWorkLoggedOutFlag();
     showChat();
   };
 
@@ -218,6 +272,8 @@ const LoginPage: Component = () => {
     }
   };
 
+  const inWechatWorkBranch = () => isFromWechatWork() && !showAccountForm();
+
   return (
     <div class="flex flex-col items-center justify-center min-h-screen px-4 py-8 gap-6 md:gap-8">
       <div class="flex items-center gap-3">
@@ -225,6 +281,41 @@ const LoginPage: Component = () => {
         <span class="text-xl md:text-2xl font-semibold text-[rgb(var(--color-text-primary))]">FaeHive</span>
       </div>
 
+      <Show
+        when={!inWechatWorkBranch()}
+        fallback={
+          <div class="glass-sm rounded-2xl p-6 md:p-8 w-full max-w-md text-center">
+            <p class="text-[rgb(var(--color-text-primary))] mb-4">
+              {wechatLoading() ? '企业微信登录中…' : wechatError() ?? '请选择登录方式'}
+            </p>
+            <div class="flex flex-col gap-3">
+              {!wechatLoading() && (
+                <button
+                  type="button"
+                  class="w-full py-3 rounded-xl bg-[rgb(var(--color-primary))] text-white font-medium hover:bg-[rgb(var(--color-primary-hover))] transition-colors"
+                  onClick={() => { window.location.href = getWechatWorkAuthUrl(); }}
+                >
+                  企业微信登录
+                </button>
+              )}
+              <button
+                type="button"
+                class="w-full py-3 rounded-xl border border-[rgb(var(--color-border))] text-[rgb(var(--color-text-primary))] font-medium hover:bg-white/50 transition-colors"
+                onClick={() => setShowAccountForm(true)}
+              >
+                使用账号密码登录
+              </button>
+              <button
+                type="button"
+                class="text-[rgb(var(--color-text-secondary))] hover:text-[rgb(var(--color-primary))] underline"
+                onClick={handleGuestContinue}
+              >
+                先试试再说
+              </button>
+            </div>
+          </div>
+        }
+      >
       <div class="glass-sm rounded-2xl p-6 md:p-8 w-full max-w-md">
         <div class="flex gap-4 mb-6">
           <button
@@ -512,20 +603,8 @@ const LoginPage: Component = () => {
             先试试再说
           </button>
         </div>
-
-        {/* 预留企业微信等入口（设计文档 3.2）
-        <div class="mt-4 text-center">
-          <span class="text-sm text-[rgb(var(--color-text-secondary))]">后续可接入：</span>
-          <button
-            type="button"
-            class="ml-2 text-sm text-[rgb(var(--color-text-secondary))] cursor-not-allowed"
-            disabled
-            aria-label="企业微信登录（待接入）"
-          >
-            使用企业微信登录
-          </button>
-        </div> */}
       </div>
+      </Show>
     </div>
   );
 };
