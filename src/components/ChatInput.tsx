@@ -34,16 +34,27 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   const remainingChars = createMemo(() => MAX_INPUT_LENGTH - input().length);
   const isOverLimit = createMemo(() => remainingChars() < 0);
 
-  // 自动调整输入框高度,当内容超过最大高度时启用滚动
-  createEffect(on(input, () => {
-    const textarea = textareaRef();
-    if (textarea) {
+  // 自动调整输入框高度：空内容固定 48px，有内容时按 scrollHeight 限制在 48~200px，避免异常变大不缩小
+  const MIN_TEXTAREA_HEIGHT = 48;
+  const MAX_TEXTAREA_HEIGHT = 200;
+  createEffect(on(
+    () => [input(), textareaRef()] as const,
+    ([value, textarea]) => {
+      if (!textarea) return;
+      if (!(value ?? '').trim()) {
+        textarea.style.height = `${MIN_TEXTAREA_HEIGHT}px`;
+        textarea.style.overflowY = 'hidden';
+        return;
+      }
       textarea.style.height = 'auto';
-      const newHeight = Math.min(textarea.scrollHeight, 200);
-      textarea.style.height = `${newHeight}px`;
-      textarea.style.overflowY = textarea.scrollHeight > 200 ? 'auto' : 'hidden';
+      const rafId = requestAnimationFrame(() => {
+        const h = Math.max(MIN_TEXTAREA_HEIGHT, Math.min(textarea.scrollHeight, MAX_TEXTAREA_HEIGHT));
+        textarea.style.height = `${h}px`;
+        textarea.style.overflowY = textarea.scrollHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden';
+      });
+      onCleanup(() => cancelAnimationFrame(rafId));
     }
-  }));
+  ));
 
   // 获取文本输入变量名
   const textInputVariable = createMemo(() => getTextInputVariable());
@@ -175,8 +186,8 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   });
 
   return (
-    <div class="glass-sm border-t border-white/20 shrink-0">
-      <div class="max-w-full sm:max-w-[640px] md:max-w-[960px] mx-auto p-3 sm:p-4 md:p-5">
+    <div class="shrink-0 bg-transparent pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div class="max-w-full min-w-[240px] sm:max-w-[640px] md:max-w-[960px] mx-auto p-3 sm:p-4 md:p-5 bg-transparent">
         {/* 上传文件展示：输入框上方的小卡片 */}
         <Show when={uploadedFiles().length > 0 || uploadingFile()}>
           <div class="flex flex-wrap gap-2 mb-3">
@@ -253,7 +264,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
           </div>
         </Show>
 
-        <div class={`flex items-center gap-2 sm:gap-3 md:gap-4 transition-opacity duration-300 ease-out ${fadeInClass()}`}>
+        <div class={`flex items-center gap-2 sm:gap-3 md:gap-4 transition-opacity duration-300 ease-out min-w-0 bg-transparent ${fadeInClass()}`}>
           <FileUploadMenu />
           {/* 中间为输入框：无 Agent 时为「选择 Agent」按钮，有 Agent 时为输入区 + 内部下方 Agent 名称行 */}
           <Show
@@ -280,7 +291,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
             }
           >
             {/* 输入框容器：上方输入区，下方内部为 Agent 名称行 */}
-            <div class="flex-1 flex flex-col min-h-[48px] border border-white/30 rounded-xl sm:rounded-2xl bg-white/80 backdrop-blur-md shadow-sm overflow-hidden">
+            <div class="flex-1 flex flex-col min-h-[48px] border border-white/30 rounded-xl sm:rounded-2xl bg-gray-100/80 backdrop-blur-md shadow-sm overflow-hidden">
               <div class="flex-1 relative min-h-0">
                 <textarea
                   ref={setTextareaRef}

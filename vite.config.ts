@@ -13,6 +13,12 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:2233',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     target: 'esnext',

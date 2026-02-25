@@ -542,7 +542,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   return (
     <aside 
       class={`
-        h-screen
+        h-screen-safe
         flex flex-col
         shrink-0
         glass-sm

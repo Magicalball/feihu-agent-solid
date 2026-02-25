@@ -74,6 +74,12 @@ body {
   min-height: 100vh;
 }
 
+/* 可见视口高度：移动端地址栏显隐时高度随动，fallback 100vh */
+.h-screen-safe {
+  height: 100vh;
+  height: 100dvh;
+}
+
 /* 动画定义 - 由状态变化触发，快、轻、可预期 */
 @keyframes fadeIn {
   from {

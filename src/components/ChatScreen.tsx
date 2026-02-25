@@ -72,7 +72,7 @@ const ChatScreen: Component = () => {
   };
 
   return (
-    <div class="flex h-screen bg-[rgb(var(--color-bg-secondary))] overflow-hidden">
+    <div class="flex h-screen-safe bg-[rgb(var(--color-bg-secondary))] overflow-hidden">
       {/* 小尺寸下的背景遮罩 - 仅展开时显示 */}
       <Show when={isSmallScreen() && !isSidebarCollapsed()}>
         <div
@@ -181,27 +181,32 @@ const ChatScreen: Component = () => {
         </div>
       </Show>
 
-      {/* 主内容区域 */}
-      <div class="flex-1 flex flex-col min-w-0">
-        {/* 当没有消息时显示 "What can I do for you?" */}
-        <Show when={!hasMessages()}>
-          <div class="flex flex-col items-center justify-center flex-1 pb-24 sm:pb-32 md:pb-40 px-3 sm:px-4 select-none">
-            <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight select-text">
-              What can I do for you?
-            </h1>
+      {/* 主内容区域：内容层铺满 + 输入栏绝对定位叠在底部，消息可滚动到输入条后面 */}
+      <div class="flex-1 flex flex-col min-w-0 min-h-0">
+        <div class="relative flex-1 min-h-0 overflow-hidden">
+          {/* 内容层：铺满整块，有消息时列表可滚动至输入条下方 */}
+          <div class="absolute inset-0 flex flex-col">
+            <Show when={!hasMessages()}>
+              <div class="flex flex-col items-center justify-center flex-1 pb-[calc(7rem+max(0.5rem,env(safe-area-inset-bottom)))] sm:pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-[calc(10rem+env(safe-area-inset-bottom))] px-3 sm:px-4 select-none">
+                <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight select-text">
+                  What can I do for you?
+                </h1>
+              </div>
+            </Show>
+            <Show when={hasMessages()}>
+              <MessageList />
+            </Show>
           </div>
-        </Show>
-        
-        {/* 当有消息时显示消息列表 */}
-        <Show when={hasMessages()}>
-          <MessageList />
-        </Show>
-        
-        {/* 输入栏 - 始终占位，内部元素淡入；无 Agent 时整块为「选择 Agent」按钮 */}
-        <ChatInput
-          isVisible={isInputVisible()}
-          onOpenAgentSelect={() => setIsAgentModalOpen(true)}
-        />
+          {/* 输入栏叠在底部，其余区域点击穿透 */}
+          <div class="absolute bottom-0 left-0 right-0 z-10 pointer-events-none">
+            <div class="pointer-events-auto">
+              <ChatInput
+                isVisible={isInputVisible()}
+                onOpenAgentSelect={() => setIsAgentModalOpen(true)}
+              />
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

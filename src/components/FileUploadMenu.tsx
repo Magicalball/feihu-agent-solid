@@ -113,14 +113,15 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
         onClick={() => setIsOpen(!isOpen())}
         class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center 
                rounded-full
-               border border-white/30 bg-white/50 backdrop-blur-md
-               hover:bg-white/80 hover:border-white/50
-               active:bg-white/70 active:scale-[0.95]
-               transition-all duration-150 ease
-               cursor-pointer
+               border border-[rgb(var(--color-border))]
+               bg-white/60 backdrop-blur-sm
+               hover:bg-white/80 hover:border-[rgb(var(--color-border-hover))]
+               active:bg-white/90 active:scale-[0.99]
+               focus:outline-none focus:ring-2 focus:ring-black/10
+               transition-all duration-150 ease cursor-pointer
                disabled:opacity-50 disabled:cursor-not-allowed 
-               disabled:hover:bg-white/50 disabled:hover:border-white/30 
-               disabled:active:bg-white/50 disabled:active:scale-100"
+               disabled:hover:bg-white/60 disabled:hover:border-[rgb(var(--color-border))] 
+               disabled:active:bg-white/60 disabled:active:scale-100"
         disabled={isUploading()}
       >
         <svg
