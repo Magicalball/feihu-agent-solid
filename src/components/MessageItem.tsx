@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js';
-import { createMemo, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import type { Message } from '../types/message';
 import { STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -103,15 +103,29 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             }
           >
             <div class="whitespace-pre-wrap wrap-break-word leading-relaxed">{props.message.content}</div>
+            <Show when={(props.message.attachedFileNames?.length ?? 0) > 0}>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <For each={props.message.attachedFileNames}>
+                  {(name) => (
+                    <span
+                      class="inline-flex items-center max-w-full px-2 py-1 rounded-md bg-white/20 text-white text-xs truncate"
+                      title={name}
+                    >
+                      {name}
+                    </span>
+                  )}
+                </For>
+              </div>
+            </Show>
           </Show>
         </div>
-        {/* 流式中显示「正在生成...」，结束后显示「已生成」；占位符时不再重复「正在生成...」 */}
-        <Show when={props.message.isStreaming && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
+        {/* 仅助手消息显示流式状态：流式中「正在生成...」，结束后「已生成」；用户消息下不显示 */}
+        <Show when={!isUser() && props.message.isStreaming && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
           <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
             正在生成...
           </div>
         </Show>
-        <Show when={!props.message.isStreaming && props.message.content.trim() && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
+        <Show when={!isUser() && !props.message.isStreaming && props.message.content.trim() && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
           <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
             已生成
           </div>

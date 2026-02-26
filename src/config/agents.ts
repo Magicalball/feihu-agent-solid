@@ -1,7 +1,8 @@
 // Agent 配置
 
 import type { Agent } from '../types/agent';
-import { FiFolder, FiFileText } from 'solid-icons/fi';
+import { FiFolder } from 'solid-icons/fi';
+import { IoCubeOutline } from 'solid-icons/io'
 
 /**
  * 预定义的 Agent 列表
@@ -45,7 +46,7 @@ export const agents: Agent[] = [
     id: 'agent-one',
     title: 'Agent模式（实验性功能）',
     description: 'Agent智能体，根据输入内容自行决定评审修改文件或回答问题',
-    icon: FiFileText,
+    icon: IoCubeOutline,
     apiPath: '/agents/agent-one',
   }
 ];

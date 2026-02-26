@@ -114,8 +114,8 @@ export const addAssistantPlaceholder = () => {
   truncateContextIfNeeded();
 };
 
-// 添加用户消息
-export const addUserMessage = (content: string) => {
+// 添加用户消息（可选附带上传文件的显示名，用于在气泡中展示）
+export const addUserMessage = (content: string, attachedFileNames?: string[]) => {
   const agentId = currentAgentId();
   // 不再要求必须有 agentId，因为消息属于会话而非 Agent
   
@@ -125,6 +125,7 @@ export const addUserMessage = (content: string) => {
     content,
     timestamp: Date.now(),
     agentId: agentId || undefined, // 可选：记录消息来源的 Agent ID
+    attachedFileNames: attachedFileNames?.length ? attachedFileNames : undefined,
   };
   
   setCurrentMessages(produce((draft) => {

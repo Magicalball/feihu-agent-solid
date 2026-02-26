@@ -107,7 +107,8 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     setAbortController(controller);
 
     setIsSending(true);
-    addUserMessage(content);
+    const fileNames = filesSnapshot.map((f) => getFileChipText(f));
+    addUserMessage(content, fileNames.length > 0 ? fileNames : undefined);
     setInput('');
 
     try {

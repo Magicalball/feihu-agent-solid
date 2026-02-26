@@ -289,7 +289,7 @@ const LoginPage: Component = () => {
               {wechatLoading() ? '企业微信登录中…' : wechatError() ?? '请选择登录方式'}
             </p>
             <div class="flex flex-col gap-3">
-              {!wechatLoading() && (
+              <Show when={!wechatLoading()}>
                 <button
                   type="button"
                   class="w-full py-3 rounded-xl bg-[rgb(var(--color-primary))] text-white font-medium hover:bg-[rgb(var(--color-primary-hover))] transition-colors"
@@ -297,21 +297,21 @@ const LoginPage: Component = () => {
                 >
                   企业微信登录
                 </button>
-              )}
-              <button
-                type="button"
-                class="w-full py-3 rounded-xl border border-[rgb(var(--color-border))] text-[rgb(var(--color-text-primary))] font-medium hover:bg-white/50 transition-colors"
-                onClick={() => setShowAccountForm(true)}
-              >
-                使用账号密码登录
-              </button>
-              <button
-                type="button"
-                class="text-[rgb(var(--color-text-secondary))] hover:text-[rgb(var(--color-primary))] underline"
-                onClick={handleGuestContinue}
-              >
-                先试试再说
-              </button>
+                <button
+                  type="button"
+                  class="w-full py-3 rounded-xl border border-[rgb(var(--color-border))] text-[rgb(var(--color-text-primary))] font-medium hover:bg-white/50 transition-colors"
+                  onClick={() => setShowAccountForm(true)}
+                >
+                  使用账号密码登录
+                </button>
+                <button
+                  type="button"
+                  class="text-[rgb(var(--color-text-secondary))] hover:text-[rgb(var(--color-primary))] underline"
+                  onClick={handleGuestContinue}
+                >
+                  先试试再说
+                </button>
+              </Show>
             </div>
           </div>
         }
@@ -375,7 +375,7 @@ const LoginPage: Component = () => {
               />
               <input
                 type="password"
-                placeholder="密码（至少 6 位）"
+                placeholder="密码（6～20 位）"
                 class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))]"
                 value={password()}
                 onInput={(e) => setPassword(e.currentTarget.value)}
@@ -554,7 +554,7 @@ const LoginPage: Component = () => {
                 />
                 <input
                   type="password"
-                  placeholder="新密码（至少 6 位）"
+                  placeholder="新密码（6～20 位）"
                   class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))] text-[rgb(var(--color-text-primary))] placeholder:text-[rgb(var(--color-text-tertiary))] mb-3"
                   value={changePwdNew()}
                   onInput={(e) => setChangePwdNew(e.currentTarget.value)}

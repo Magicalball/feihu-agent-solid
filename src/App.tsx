@@ -20,18 +20,19 @@ const App: Component = () => {
       return;
     }
 
-    if (!hasStarted() && !getAccessToken()) return;
+    // 有 token 时直接进入聊天页，不闪 welcome；后台再校验，失败则切登录
     if (getAccessToken()) {
+      setCurrentPage('chat');
+      setUserProfile(getStoredProfile());
       checkAuth().then((result) => {
-        if (result.loggedIn) {
-          setCurrentPage('chat');
-          setUserProfile(getStoredProfile());
-        } else {
+        if (!result.loggedIn) {
           setUserProfile(null);
           showLogin();
         }
       });
-    } else {
+      return;
+    }
+    if (hasStarted()) {
       setCurrentPage('chat');
       setUserProfile(null);
     }

@@ -217,9 +217,10 @@ export function isLoggedIn(): boolean {
   return !!getStoredAccessToken();
 }
 
-/** 密码策略校验：最少 6 位、不能与用户名相同（与后端一致，用于前端提前提示） */
+/** 密码策略校验：6～20 位、不能与用户名相同（与后端一致，用于前端提前提示） */
 export function validatePassword(password: string, username: string): string | null {
   if (password.length < 6) return '密码至少 6 位';
+  if (password.length > 20) return '密码最多 20 位';
   if (password.toLowerCase() === username.toLowerCase()) return '密码不能与用户名相同';
   return null;
 }

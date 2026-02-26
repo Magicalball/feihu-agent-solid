@@ -11,5 +11,7 @@ export interface Message {
   isStreaming?: boolean;
   /** 关联的 Agent ID（可选，用于显示消息来源） */
   agentId?: string;
+  /** 用户消息附带的上传文件显示名（仅用于展示） */
+  attachedFileNames?: string[];
 }
 
