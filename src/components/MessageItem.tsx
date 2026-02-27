@@ -1,10 +1,15 @@
 import type { Component } from 'solid-js';
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import type { Message } from '../types/message';
 import { STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
 import { FaSolidRobot } from 'solid-icons/fa';
 import { showToast } from '../stores/toastStore';
+
+/** 占位动画字符（循环） */
+const PLACEHOLDER_ANIMATION_CHARS = ['❀', '❁', '❂', '❃', '❄', '❅', '❆', '❇', '❈', '✦', '✧', '✱', '✲', '✳', '✴', '✵', '✶', '✷', '✸', '✹', '✺', '✻', '✼', '✽', '✾', '✿', '❀'];
+
+const PLACEHOLDER_PREFIX = '请稍等，正在处理任务';
 
 interface MessageItemProps {
   message: Message;
@@ -12,6 +17,16 @@ interface MessageItemProps {
 
 const MessageItem: Component<MessageItemProps> = (props) => {
   const isUser = createMemo(() => props.message.role === 'user');
+  const isPlaceholder = createMemo(() => !isUser() && props.message.content === STREAMING_PLACEHOLDER_TEXT);
+  const [animIndex, setAnimIndex] = createSignal(0);
+
+  createEffect(() => {
+    if (!isPlaceholder()) return;
+    const id = setInterval(() => {
+      setAnimIndex((i) => (i + 1) % PLACEHOLDER_ANIMATION_CHARS.length);
+    }, 150);
+    onCleanup(() => clearInterval(id));
+  });
 
   const handleCopy = async () => {
     try {
@@ -72,33 +87,45 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             when={isUser()}
             fallback={
               <div class="relative group">
-                <MarkdownRenderer 
-                  content={props.message.content} 
-                  reasoningContent={props.message.reasoningContent}
-                />
-                <button
-                  onClick={handleCopy}
-                  class="absolute top-1 right-1 
-                         opacity-100 sm:opacity-0 sm:group-hover:opacity-100 
-                         transition-opacity duration-(--transition-fast)
-                         p-1 sm:p-1.5 hover:bg-[rgb(var(--color-bg-tertiary))] 
-                         rounded-sm cursor-pointer"
-                  title="复制"
+                <Show
+                  when={!isPlaceholder()}
+                  fallback={
+                    <span>
+                      {PLACEHOLDER_PREFIX}
+                      <span class="inline-block w-5 text-center" aria-hidden="true">{PLACEHOLDER_ANIMATION_CHARS[animIndex()]}</span>
+                    </span>
+                  }
                 >
-                  <svg
-                    class="w-4 h-4 text-[rgb(var(--color-text-secondary))]"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                  <MarkdownRenderer 
+                    content={props.message.content} 
+                    reasoningContent={props.message.reasoningContent}
+                  />
+                </Show>
+                <Show when={!isPlaceholder()}>
+                  <button
+                    onClick={handleCopy}
+                    class="absolute top-1 right-1 
+                           opacity-100 sm:opacity-0 sm:group-hover:opacity-100 
+                           transition-opacity duration-(--transition-fast)
+                           p-1 sm:p-1.5 hover:bg-[rgb(var(--color-bg-tertiary))] 
+                           rounded-sm cursor-pointer"
+                    title="复制"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                    />
-                  </svg>
-                </button>
+                    <svg
+                      class="w-4 h-4 text-[rgb(var(--color-text-secondary))]"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                      />
+                    </svg>
+                  </button>
+                </Show>
               </div>
             }
           >

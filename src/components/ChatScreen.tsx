@@ -197,8 +197,8 @@ const ChatScreen: Component = () => {
               <MessageList />
             </Show>
           </div>
-          {/* 输入栏叠在底部，其余区域点击穿透 */}
-          <div class="absolute bottom-0 left-0 right-0 z-10 pointer-events-none">
+          {/* 输入栏叠在底部，仅高于聊天输出层即可 */}
+          <div class="absolute bottom-0 left-0 right-0 z-[1] pointer-events-none">
             <div class="pointer-events-auto">
               <ChatInput
                 isVisible={isInputVisible()}

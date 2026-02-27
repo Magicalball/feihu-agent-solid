@@ -5,6 +5,7 @@ dist
 .netlify
 .vinxi
 app.config.timestamp_*.js
+*.gz
 
 # Environment
 .env
@@ -31,3 +32,5 @@ gitignore
 Thumbs.db
 
 docs/*
+
+systemctl.txt
