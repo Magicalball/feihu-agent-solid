@@ -197,9 +197,9 @@ const ChatScreen: Component = () => {
               <MessageList />
             </Show>
           </div>
-          {/* 输入栏叠在底部，仅高于聊天输出层即可 */}
-          <div class="absolute bottom-0 left-0 right-0 z-[1] pointer-events-none">
-            <div class="pointer-events-auto">
+          {/* 输入栏叠在底部，左右下留出空间避免遮挡滚动条，保持居中 */}
+          <div class="absolute bottom-0 left-0 right-0 z-[1] pointer-events-none pl-3 pr-3 pb-3">
+            <div class="pointer-events-auto w-full">
               <ChatInput
                 isVisible={isInputVisible()}
                 onOpenAgentSelect={() => setIsAgentModalOpen(true)}

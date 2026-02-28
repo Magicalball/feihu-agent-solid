@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, Show, For } from 'solid-js';
+import { AI_CONTENT_DISCLAIMER } from '../constants/copy';
 import { extractEditBlocks, hasIncompleteEditTag } from '../utils/editParser';
 import EditBlock from './EditBlock';
 
@@ -49,29 +50,117 @@ const renderMarkdownToHtml = (content: string): string => {
     );
   });
 
-  // 3. 转义剩余的 HTML 特殊字符
+  // 3. 引用块（允许前有空格，至少两行连续的 > 行渲染为 blockquote；块内支持粗体/斜体/链接）
+  html = html.replace(/(?:^\s*>.*(?:\r?\n|$)){2,}/gm, (match) => {
+    const rawLines = match.replace(/\r?\n$/, '').split(/\r?\n/);
+    const lines = rawLines
+      .map((line) => line.replace(/^\s*>\s?/, ''))
+      .map((line) => line.trimEnd());
+
+    const hasContent = lines.some((l) => l.trim().length > 0);
+    if (!hasContent) return match;
+
+    let inner = lines.map((line) => (line.trim() ? line : '')).join('\n');
+    inner = escapeHtml(inner);
+    inner = inner.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>');
+    inner = inner.replace(/__(.+?)__/g, '<strong class="font-semibold">$1</strong>');
+    inner = inner.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em class="italic">$1</em>');
+    inner = inner.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em class="italic">$1</em>');
+    inner = inner.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) =>
+      `<a href="${url}" class="text-[rgb(var(--color-primary))] hover:underline" target="_blank" rel="noopener noreferrer">${text}</a>`
+    );
+    const innerHtml = inner.replace(/\n/g, '<br>').replace(/<br><br>/g, '<br>&nbsp;<br>');
+
+    const quoteHtml =
+      `<blockquote class="my-2 pl-3 border-l-2 border-[rgb(var(--color-bg-tertiary))] text-[rgb(var(--color-text-secondary))]">` +
+        `<div class="text-sm leading-relaxed">${innerHtml}</div>` +
+      `</blockquote>`;
+
+    return savePlaceholder(quoteHtml);
+  });
+
+  // 4. 转义剩余的 HTML 特殊字符
   html = escapeHtml(html);
 
-  // 4. 粗体（在转义后处理，使用转义后的符号）
+  // 5. 粗体（在转义后处理，使用转义后的符号）
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>');
   html = html.replace(/__(.+?)__/g, '<strong class="font-semibold">$1</strong>');
 
-  // 5. 斜体
+  // 6. 斜体
   html = html.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em class="italic">$1</em>');
   html = html.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em class="italic">$1</em>');
 
-  // 6. 链接（转义后的 URL 需要还原）
+  // 7. 链接（转义后的 URL 需要还原）
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) => {
     return `<a href="${url}" class="text-[rgb(var(--color-primary))] hover:underline" target="_blank" rel="noopener noreferrer">${text}</a>`;
   });
 
-  // 7. 标题（从小到大处理，避免 ## 被 # 匹配）
+  // 8. 标题（从小到大处理，避免 ## 被 # 匹配）
   html = html.replace(/^#### (.+)$/gm, '<h4 class="text-base font-semibold mt-3 mb-1.5">$1</h4>');
   html = html.replace(/^### (.+)$/gm, '<h3 class="text-lg font-semibold mt-4 mb-2">$1</h3>');
   html = html.replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mt-4 mb-2">$1</h2>');
   html = html.replace(/^# (.+)$/gm, '<h1 class="text-2xl font-semibold mt-4 mb-2">$1</h1>');
 
-  // 8. 无序列表（连续的列表项包裹在一个 ul 中）
+  // 9. 表格（识别标准 Markdown 表格块）
+  html = html.replace(/((?:^\|.*\|\s*\n?)+)/gm, (block) => {
+    const lines = block.trimEnd().split('\n').map(line => line.trim());
+    if (lines.length < 2) return block;
+
+    const headerLine = lines[0];
+    const alignLine = lines[1];
+
+    const isTableRow = (line: string) => /^\|.*\|\s*$/.test(line);
+    const isAlignLine = (line: string) => /^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(line);
+
+    if (!isTableRow(headerLine) || !isAlignLine(alignLine)) return block;
+
+    const dataLines = lines.slice(2).filter(isTableRow);
+    if (dataLines.length === 0) return block;
+
+    const splitRow = (line: string) =>
+      line.trim().slice(1, -1).split('|').map(cell => cell.trim());
+
+    const headerCells = splitRow(headerLine);
+    const alignCells = splitRow(alignLine);
+
+    const getAlignClass = (index: number) => {
+      const spec = (alignCells[index] ?? '').trim();
+      const hasLeft = spec.startsWith(':');
+      const hasRight = spec.endsWith(':');
+      if (hasLeft && hasRight) return 'text-center';
+      if (hasRight) return 'text-right';
+      return 'text-left';
+    };
+
+    const safeCellText = (text: string) => text;
+
+    const thead = `<thead><tr class="bg-[rgb(var(--color-bg-tertiary))]">` +
+      headerCells.map((cell, idx) =>
+        `<th class="px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)}">${safeCellText(cell)}</th>`
+      ).join('') +
+      `</tr></thead>`;
+
+    const tbodyRows = dataLines.map(line => {
+      const cells = splitRow(line);
+      const tds = headerCells.map((_, idx) => {
+        const cell = cells[idx] ?? '';
+        return `<td class="px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)} align-top">${safeCellText(cell)}</td>`;
+      }).join('');
+      return `<tr>${tds}</tr>`;
+    }).join('');
+
+    const tableHtml =
+      `<div class="overflow-x-auto my-2">` +
+        `<table class="w-full text-xs sm:text-sm border-collapse border border-[rgb(var(--color-border-subtle))]">` +
+          thead +
+          `<tbody>${tbodyRows}</tbody>` +
+        `</table>` +
+      `</div>`;
+
+    return savePlaceholder(tableHtml);
+  });
+
+  // 10. 无序列表（连续的列表项包裹在一个 ul 中）
   html = html.replace(/(?:^[-*] .+$\n?)+/gm, (match) => {
     const items = match.trim().split('\n')
       .filter(line => /^[-*] /.test(line))
@@ -80,7 +169,7 @@ const renderMarkdownToHtml = (content: string): string => {
     return `<ul class="list-disc my-2">${items}</ul>`;
   });
 
-  // 9. 有序列表（连续的列表项包裹在一个 ol 中）
+  // 11. 有序列表（连续的列表项包裹在一个 ol 中）
   html = html.replace(/(?:^\d+\. .+$\n?)+/gm, (match) => {
     const items = match.trim().split('\n')
       .filter(line => /^\d+\. /.test(line))
@@ -89,10 +178,10 @@ const renderMarkdownToHtml = (content: string): string => {
     return `<ol class="list-decimal my-2">${items}</ol>`;
   });
 
-  // 10. 恢复占位符
+  // 12. 恢复占位符
   html = restorePlaceholders(html);
 
-  // 11. 换行（保留段落结构）
+  // 13. 换行（保留段落结构）
   html = html.replace(/\n/g, '<br>');
 
   return html;
@@ -232,7 +321,7 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
           role="status"
           aria-label="编辑内容已生成"
         >
-          已生成
+          {AI_CONTENT_DISCLAIMER}
         </div>
       </Show>
       

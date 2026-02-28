@@ -12,6 +12,13 @@ import { getOrCreateUserId } from '../services/userService';
 import { showToast } from '../stores/toastStore';
 import { syncCurrentSessionMessages } from '../stores/sessionStore';
 import { MAX_INPUT_LENGTH } from '../constants';
+import {
+  TOAST_CANCELLED,
+  TOAST_CONFIG_NO_FILE_VAR,
+  TOAST_CONFIG_NO_TEXT_VAR,
+  TOAST_INPUT_MAX_LENGTH,
+  TOAST_SEND_FAILED,
+} from '../constants/copy';
 
 interface ChatInputProps {
   isVisible?: boolean;
@@ -74,7 +81,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       setInput(value);
     } else {
       setInput(value.slice(0, MAX_INPUT_LENGTH));
-      showToast(`输入已达到最大字数限制（${MAX_INPUT_LENGTH}字）`, 'warning', 2000);
+      showToast(TOAST_INPUT_MAX_LENGTH(MAX_INPUT_LENGTH), 'warning', 2000);
     }
   };
 
@@ -88,7 +95,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     // 检查文本输入变量配置
     const textVar = textInputVariable();
     if (!textVar) {
-      showToast('配置错误：未找到文本输入变量配置，请检查 Agent 配置', 'error', 5000);
+      showToast(TOAST_CONFIG_NO_TEXT_VAR, 'error', 5000);
       return;
     }
 
@@ -97,7 +104,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     if (filesSnapshot.length > 0) {
       const fileVar = fileVariableName();
       if (!fileVar) {
-        showToast('配置错误：未找到文件变量配置，无法上传文件', 'error', 5000);
+        showToast(TOAST_CONFIG_NO_FILE_VAR, 'error', 5000);
         return;
       }
     }
@@ -145,7 +152,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
         return;
       }
       console.error('发送失败:', error);
-      showToast('发送失败', 'error', 4000);
+      showToast(TOAST_SEND_FAILED, 'error', 4000);
       // 恢复文件列表，方便用户重试（只恢复本次发送前的快照）
       if (filesSnapshot.length > 0) {
         setUploadedFiles(filesSnapshot);
@@ -163,7 +170,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       finishStreamingMessage();
       setIsSending(false);
       setAbortController(null);
-      showToast('已取消', 'info', 2000);
+      showToast(TOAST_CANCELLED, 'info', 2000);
     }
   };
 
@@ -335,7 +342,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
                   }}
                   class="flex items-center justify-center w-5 h-5 rounded-full shrink-0
                          text-[rgb(var(--color-text-secondary))]
-                         opacity-0 group-hover:opacity-100
+                         opacity-100 sm:opacity-0 sm:group-hover:opacity-100
                          hover:bg-white/70 hover:text-[rgb(var(--color-text-primary))]
                          transition-all duration-150 ease
                          focus:outline-none focus:ring-2 focus:ring-black/10"

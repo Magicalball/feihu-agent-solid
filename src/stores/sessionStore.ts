@@ -25,6 +25,12 @@ import {
 import type { Message } from '../types/message';
 import { loadSessionMessages, getCurrentMessages, clearCurrentAgent } from './chatStore';
 import { clearSelectedAgent, selectAgent } from './agentStore';
+import {
+  TOAST_NEW_SESSION_CREATED,
+  TOAST_SESSION_DELETED,
+  TOAST_SESSION_INIT_FAILED,
+  TOAST_SESSION_NAME_UPDATED,
+} from '../constants/copy';
 import { showToast } from './toastStore';
 import { userProfile } from './appStore';
 
@@ -151,13 +157,14 @@ export const initializeSessions = async (): Promise<void> => {
     clearCurrentAgent();
   } catch (error) {
     console.error('初始化会话失败:', error);
-    showToast('初始化会话失败', 'error', 3000);
+    showToast(TOAST_SESSION_INIT_FAILED, 'error', 3000);
   }
 };
 
 /**
  * 创建新会话并切换
  * 游客：本地创建；登录：POST /api/conversations
+ * 内部直接调用 performSessionSwitch，由本函数统一管理 isSessionLoading。
  */
 export const createAndSwitchSession = async (name?: string): Promise<void> => {
   const profile = userProfile();
@@ -168,18 +175,14 @@ export const createAndSwitchSession = async (name?: string): Promise<void> => {
       const userIdStr = String(profile.id);
       const newSession = mapConversationToSession(created, userIdStr);
       setSessions(produce(draft => { draft.unshift(newSession); }));
-      setCurrentSessionId(newSession.id);
-      setCurrentConversationIdToStorage(profile.id, newSession.id);
-      loadSessionMessages([]);
-      clearSelectedAgent();
-      clearCurrentAgent();
-      showToast('新会话已创建', 'success', 2000);
+      await performSessionSwitch(newSession.id);
+      showToast(TOAST_NEW_SESSION_CREATED, 'success', 2000);
       return;
     }
     const newSession = createGuestSessionInMemory(name);
     setSessions(produce(draft => { draft.unshift(newSession); }));
-    await switchToSession(newSession.id);
-    showToast('新会话已创建', 'success', 2000);
+    await performSessionSwitch(newSession.id);
+    showToast(TOAST_NEW_SESSION_CREATED, 'success', 2000);
   } catch (error) {
     console.error('创建会话失败:', error);
     const errorMessage = error instanceof Error ? error.message : '创建会话失败';
@@ -205,9 +208,37 @@ export const updateCurrentSessionAgentId = (agentId: string | null): void => {
 };
 
 /**
- * 切换会话
- * 登录模式会持久化当前会话 ID 到 localStorage（按用户隔离）。
- * 不 await selectAgent，避免拉取参数接口挂起导致 finally 不执行、isSessionLoading 长期为 true 阻塞整列点击。
+ * 会话切换的核心逻辑（不管理 isSessionLoading，由调用方负责）。
+ * 保存当前会话消息 → 切换 currentSessionId → 加载目标会话消息与 Agent。
+ */
+const performSessionSwitch = async (sessionId: string): Promise<void> => {
+  const session = sessions.find(s => s.id === sessionId);
+  if (!session) {
+    throw new Error(`会话 ${sessionId} 不存在`);
+  }
+  await saveCurrentSessionMessages();
+
+  setCurrentSessionId(sessionId);
+  const profile = userProfile();
+  if (profile) {
+    setCurrentConversationIdToStorage(profile.id, sessionId);
+  }
+
+  const messages = isGuestMode()
+    ? (guestMessagesMap[sessionId] ?? [])
+    : fetchSessionHistoryFromService(sessionId);
+  loadSessionMessages(messages);
+  if (session.currentAgentId) {
+    void selectAgent(session.currentAgentId);
+  } else {
+    clearSelectedAgent();
+    clearCurrentAgent();
+  }
+};
+
+/**
+ * 切换会话（外部入口，供侧边栏列表点击调用）。
+ * 自行管理 isSessionLoading，防止重复点击；内部调用 performSessionSwitch。
  */
 export const switchToSession = async (sessionId: string): Promise<void> => {
   if (isSessionLoading()) return;
@@ -215,29 +246,7 @@ export const switchToSession = async (sessionId: string): Promise<void> => {
 
   setIsSessionLoading(true);
   try {
-    const session = sessions.find(s => s.id === sessionId);
-    if (!session) {
-      throw new Error(`会话 ${sessionId} 不存在`);
-    }
-    await saveCurrentSessionMessages();
-
-    setCurrentSessionId(sessionId);
-    const profile = userProfile();
-    if (profile) {
-      setCurrentConversationIdToStorage(profile.id, sessionId);
-    }
-    // 游客不写 localStorage，消息从内存取
-
-    const messages = isGuestMode()
-      ? (guestMessagesMap[sessionId] ?? [])
-      : fetchSessionHistoryFromService(sessionId);
-    loadSessionMessages(messages);
-    if (session.currentAgentId) {
-      void selectAgent(session.currentAgentId);
-    } else {
-      clearSelectedAgent();
-      clearCurrentAgent();
-    }
+    await performSessionSwitch(sessionId);
   } catch (error) {
     console.error('切换会话失败:', error);
     const errorMessage = error instanceof Error ? error.message : '切换会话失败';
@@ -272,7 +281,7 @@ export const updateSessionName = async (sessionId: string, name: string): Promis
         setSessions(sessionIndex, { name: trimmedName, updatedAt: Date.now() });
       }
     }
-    showToast('会话名称已更新', 'success', 2000);
+    showToast(TOAST_SESSION_NAME_UPDATED, 'success', 2000);
   } catch (error) {
     console.error('更新会话名称失败:', error);
     const errorMessage = error instanceof Error ? error.message : '更新会话名称失败';
@@ -284,6 +293,7 @@ export const updateSessionName = async (sessionId: string, name: string): Promis
 /**
  * 删除会话
  * 游客：从本地删除；登录：DELETE /api/conversations/{id}
+ * 若删除的是当前会话，先通过 performSessionSwitch 切到其他会话。
  */
 export const deleteSession = async (sessionId: string): Promise<void> => {
   setIsSessionLoading(true);
@@ -291,7 +301,7 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
     if (currentSessionId() === sessionId) {
       const remaining = sessions.filter(s => s.id !== sessionId);
       if (remaining.length > 0) {
-        await switchToSession(remaining[0].id);
+        await performSessionSwitch(remaining[0].id);
       } else {
         await createAndSwitchSession('默认会话');
       }
@@ -306,7 +316,7 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
       const index = draft.findIndex(s => s.id === sessionId);
       if (index !== -1) draft.splice(index, 1);
     }));
-    showToast('会话已删除', 'success', 2000);
+    showToast(TOAST_SESSION_DELETED, 'success', 2000);
   } catch (error) {
     console.error('删除会话失败:', error);
     const errorMessage = error instanceof Error ? error.message : '删除会话失败';

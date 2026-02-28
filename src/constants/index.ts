@@ -3,4 +3,5 @@ export * from './api';
 export * from './storage';
 export * from './limits';
 export * from './fileTypes';
+export * from './copy';
 

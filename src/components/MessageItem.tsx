@@ -1,15 +1,17 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import type { Message } from '../types/message';
+import {
+  AI_CONTENT_DISCLAIMER,
+  PLACEHOLDER_ANIMATION_CHARS,
+  PLACEHOLDER_PREFIX,
+  TOAST_COPY_FAILED,
+  TOAST_COPY_SUCCESS,
+} from '../constants/copy';
 import { STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
 import { FaSolidRobot } from 'solid-icons/fa';
 import { showToast } from '../stores/toastStore';
-
-/** 占位动画字符（循环） */
-const PLACEHOLDER_ANIMATION_CHARS = ['❀', '❁', '❂', '❃', '❄', '❅', '❆', '❇', '❈', '✦', '✧', '✱', '✲', '✳', '✴', '✵', '✶', '✷', '✸', '✹', '✺', '✻', '✼', '✽', '✾', '✿', '❀'];
-
-const PLACEHOLDER_PREFIX = '请稍等，正在处理任务';
 
 interface MessageItemProps {
   message: Message;
@@ -31,10 +33,10 @@ const MessageItem: Component<MessageItemProps> = (props) => {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(props.message.content);
-      showToast('已复制到剪贴板', 'success', 2000);
+      showToast(TOAST_COPY_SUCCESS, 'success', 2000);
     } catch (error) {
       console.error('复制失败:', error);
-      showToast('复制失败', 'error', 2000);
+      showToast(TOAST_COPY_FAILED, 'error', 2000);
     }
   };
 
@@ -154,7 +156,7 @@ const MessageItem: Component<MessageItemProps> = (props) => {
         </Show>
         <Show when={!isUser() && !props.message.isStreaming && props.message.content.trim() && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
           <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
-            已生成
+          {AI_CONTENT_DISCLAIMER}
           </div>
         </Show>
       </div>

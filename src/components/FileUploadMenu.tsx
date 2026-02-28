@@ -5,6 +5,12 @@ import { addFileById, addFileByUrl, setUploadingFile } from '../stores/fileStore
 import { getDocumentTransferMethods } from '../stores/appConfigStore';
 import { showToast } from '../stores/toastStore';
 import { getFileTypeByExtension } from '../constants';
+import {
+  TOAST_FILE_TYPE_DOCS_ONLY,
+  TOAST_FILE_UPLOAD_SUCCESS,
+  TOAST_URL_FORMAT_INVALID,
+  TOAST_VALID_URL_REQUIRED,
+} from '../constants/copy';
 
 interface FileUploadMenuProps {
   onFileAdded?: () => void;
@@ -65,7 +71,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
           const { fileId, type } = await uploadFile(file);
           addFileById(fileId, type, file.name);
           props.onFileAdded?.();
-          showToast('文件上传成功', 'success', 2000);
+          showToast(TOAST_FILE_UPLOAD_SUCCESS, 'success', 2000);
         } catch (error) {
           console.error('文件上传失败:', error);
           const errorMessage = error instanceof Error ? error.message : '文件上传失败，请重试';
@@ -84,18 +90,18 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
   const handleUrlUpload = () => {
     const url = urlInput().trim();
     if (!url) {
-      showToast('请输入有效的 URL', 'warning', 3000);
+      showToast(TOAST_VALID_URL_REQUIRED, 'warning', 3000);
       return;
     }
     if (!isValidUrl(url)) {
-      showToast('URL 格式不正确', 'error', 3000);
+      showToast(TOAST_URL_FORMAT_INVALID, 'error', 3000);
       return;
     }
 
     // 客户端前置检查：根据 URL 扩展名判断是否为图片类型（仅提示，最终由服务端验证）
     const fileType = getFileTypeByExtension(url);
     if (fileType === 'image') {
-      showToast('仅支持上传文档类型文件，不支持图片类型', 'error', 4000);
+      showToast(TOAST_FILE_TYPE_DOCS_ONLY, 'error', 4000);
       return;
     }
 
@@ -103,7 +109,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
     setUrlInput('');
     props.onFileAdded?.();
     setIsOpen(false);
-    showToast('文件上传成功', 'success', 2000);
+    showToast(TOAST_FILE_UPLOAD_SUCCESS, 'success', 2000);
   };
 
   return (

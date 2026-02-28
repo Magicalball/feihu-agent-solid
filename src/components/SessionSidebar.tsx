@@ -6,6 +6,15 @@ import { createMemo, createSignal, Show, For, createEffect, onCleanup } from 'so
 import { Dynamic, Portal } from 'solid-js/web';
 import { FiX, FiPlus, FiLogIn, FiLogOut, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
 import { VsLayoutSidebarLeft } from 'solid-icons/vs';
+import {
+  ARIA_USER_MENU,
+  getToastAlreadyCurrentSession,
+  TOAST_EXPAND_SIDEBAR_TO_RENAME,
+  TOAST_GUEST_NO_DELETE_LAST,
+  TOAST_GUEST_ONE_SESSION,
+  TOAST_SESSION_NAME_EMPTY,
+  TOAST_SETTINGS_WIP,
+} from '../constants/copy';
 import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isAuthenticated, isSessionLoading, clearSessionState } from '../stores/sessionStore';
 import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
@@ -68,7 +77,16 @@ const SessionItem: Component<SessionItemProps> = (props) => {
         ${props.isCollapsed ? 'justify-center px-2' : ''}
         ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''}
       `}
-      onClick={props.disabled ? undefined : props.onClick}
+      /**
+       * 注意，不允许随意修改这部分代码和注释，
+       * 需始终保持onClick始终绑定一个函数，
+       * 确保事件委托属性在元素创建时就存在
+       * 因为事件处理器初始值为undefined时，
+       * 元素上不会设置用于委托的内部属性,
+       * 由于Solid对三元表达式的undefined处理，
+       * 最终导致事件处理器不会被重新绑定。
+       *  **/
+      onClick={() => { if (!props.disabled) props.onClick(); }}
     >
       <Show when={!props.isCollapsed}>
         <div class="flex items-center gap-3 flex-1 min-w-0">
@@ -82,7 +100,7 @@ const SessionItem: Component<SessionItemProps> = (props) => {
               {props.session.name}
             </div>
             <div class="text-xs text-[rgb(var(--color-text-tertiary))] truncate">
-              {formatTime(props.session.updatedAt)} · {props.session.messageCount}条消息
+              {formatTime(props.session.createdAt)}
             </div>
           </div>
 
@@ -264,7 +282,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
         e.currentTarget.blur();
       }}
       class={avatarButtonClass(popoverOpen())}
-      aria-label="用户菜单"
+      aria-label={ARIA_USER_MENU}
       aria-expanded={popoverOpen()}
     >
       <Show
@@ -316,13 +334,13 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
       <Show when={popoverOpen()}>
         <div
           class="absolute bottom-full left-0 mb-2 w-[300px] z-50
-                 glass-sm rounded-xl border border-white/20 shadow-lg overflow-hidden
+                 bg-gray-100 rounded-xl border border-gray-200/80 shadow-lg overflow-hidden
                  animate-fade-in"
           role="dialog"
-          aria-label="用户菜单"
+          aria-label={ARIA_USER_MENU}
           onClick={(e) => e.stopPropagation()}
         >
-          <div class="p-4 border-b border-white/10 flex items-center gap-3">
+          <div class="p-4 border-b border-gray-200/80 flex items-center gap-3">
             <Show
               when={props.profile.avatarUrl}
               fallback={<DefaultUserAvatar class="w-12 h-12" />}
@@ -348,7 +366,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
                 }}
                 class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
                        rounded-lg cursor-pointer
-                       hover:bg-[rgba(0,0,0,0.06)] active:bg-[rgba(0,0,0,0.1)]
+                       hover:bg-gray-200/60 active:bg-gray-200/80
                        transition-colors duration-150 ease
                        focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
               >
@@ -380,7 +398,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
           />
           <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
             <div
-              class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in"
+              class="bg-[rgb(var(--color-bg-tertiary))] rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <h3 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">
@@ -443,12 +461,15 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   // 删除确认弹窗
   const [deleteConfirmSessionId, setDeleteConfirmSessionId] = createSignal<string | null>(null);
 
+  // 连续点击「当前会话」次数，切换会话时重置
+  const [alreadyCurrentClickCount, setAlreadyCurrentClickCount] = createSignal(0);
+
   // 当前选中的Agent（响应式）
   const currentAgent = createMemo(() => selectedAgent());
 
   const beginRename = (session: Session) => {
     if (props.isCollapsed) {
-      showToast('请先展开侧边栏再重命名会话', 'info', 2000);
+      showToast(TOAST_EXPAND_SIDEBAR_TO_RENAME, 'info', 2000);
       return;
     }
     setRenamingSessionId(session.id);
@@ -459,7 +480,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   const commitRename = async (sessionId: string) => {
     const next = renameDraft().trim();
     if (next.length === 0) {
-      showToast('会话名称不能为空', 'warning', 2000);
+      showToast(TOAST_SESSION_NAME_EMPTY, 'warning', 2000);
       return;
     }
     await updateSessionName(sessionId, next);
@@ -475,7 +496,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   // 事件处理
   const handleCreateSession = async () => {
     if (!canCreateSession()) {
-      showToast('游客模式下只能创建一个会话，请登录以创建更多会话', 'info', 3000);
+      showToast(TOAST_GUEST_ONE_SESSION, 'info', 3000);
       return;
     }
     
@@ -495,9 +516,12 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   const handleSessionClick = async (sessionId: string) => {
     if (isSessionLoading()) return;
     if (sessionId === currentId()) {
-      showToast('当前已是该会话', 'info', 1500);
+      const nextCount = alreadyCurrentClickCount() + 1;
+      setAlreadyCurrentClickCount(nextCount);
+      showToast(getToastAlreadyCurrentSession(nextCount), 'info', 1500);
       return;
     }
+    setAlreadyCurrentClickCount(0);
     try {
       await switchToSession(sessionId);
     } catch (error) {
@@ -507,7 +531,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
 
   const requestDeleteSession = (session: Session) => {
     if (disableDeleteInGuest()) {
-      showToast('游客模式下不允许删除唯一会话', 'info', 2500);
+      showToast(TOAST_GUEST_NO_DELETE_LAST, 'info', 2500);
       return;
     }
     setDeleteConfirmSessionId(session.id);
@@ -588,8 +612,8 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         </button>
       </div>
       
-      {/* 侧边栏Agent展示区域 */}
-      <div class="mx-4 mt-3 shrink-0">
+      {/* 侧边栏Agent展示区域：上下等距 */}
+      <div class="mx-4 my-3 shrink-0">
         <button 
           onClick={handleAgentSelectClick}
           class={`
@@ -656,8 +680,8 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         </button>
       </div>
       
-      {/* 新建会话按钮 */}
-      <div class="mx-4 mb-3 shrink-0">
+      {/* 新建会话按钮：上下等距，视觉居中 */}
+      <div class="mx-4 my-3 shrink-0">
         <button 
           onClick={handleCreateSession}
           disabled={!canCreateSession() || isSessionLoading()}
@@ -793,7 +817,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
               isCollapsed={props.isCollapsed}
               profile={profile()}
               onLogout={handleLogout}
-              onSettings={() => showToast('该功能正在施工ing', 'info', 2000)}
+              onSettings={() => showToast(TOAST_SETTINGS_WIP, 'info', 2000)}
             />
           )}
         </Show>

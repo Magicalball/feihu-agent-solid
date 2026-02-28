@@ -18,6 +18,7 @@ import {
 } from '../services/authService';
 import type { LoginCredentials, RegisterPayload } from '../types/auth';
 import { showToast } from '../stores/toastStore';
+import { TOAST_PASSWORD_CHANGED } from '../constants/copy';
 import { isFromWechatWork, getWechatWorkCodeFromUrl, getWechatWorkAuthUrl, isWechatWorkLoggedOut, clearWechatWorkLoggedOutFlag } from '../utils/wechatWork';
 
 type FormMode = 'login' | 'register';
@@ -263,7 +264,7 @@ const LoginPage: Component = () => {
       await changePassword(oldP, newP);
       const profile = userProfile();
       if (profile) setUserProfile({ ...profile, mustChangePassword: false });
-      showToast('密码已修改', 'success', 2000);
+      showToast(TOAST_PASSWORD_CHANGED, 'success', 2000);
       closeChangePasswordModal();
     } catch (err: unknown) {
       setChangePwdError((err as Error).message || '修改失败');
