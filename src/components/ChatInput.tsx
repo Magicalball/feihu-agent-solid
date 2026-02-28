@@ -3,7 +3,7 @@ import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from
 import { Dynamic } from 'solid-js/web';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
-import { addUserMessage, isSending, setIsSending, getCurrentMessages, currentAgentId, finishStreamingMessage, clearCurrentAgent } from '../stores/chatStore';
+import { addUserMessage, isSending, setIsSending, finishStreamingMessage, clearCurrentAgent } from '../stores/chatStore';
 import { selectedAgent, clearSelectedAgent } from '../stores/agentStore';
 import { updateCurrentSessionAgentId } from '../stores/sessionStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';

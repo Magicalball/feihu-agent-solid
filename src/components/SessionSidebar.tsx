@@ -69,8 +69,8 @@ const SessionItem: Component<SessionItemProps> = (props) => {
         cursor-pointer
         transition-all duration-150 ease
         ${props.isActive 
-          ? 'bg-white/40 backdrop-blur-sm ring-1 ring-[rgb(var(--color-primary))]/20' 
-          : 'bg-transparent hover:bg-white/10'
+          ? 'bg-gray-200 hover:bg-gray-300' 
+          : 'bg-transparent hover:bg-gray-200'
         }
         active:scale-[0.98]
         focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2
@@ -366,7 +366,8 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
                 }}
                 class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
                        rounded-lg cursor-pointer
-                       hover:bg-gray-200/60 active:bg-gray-200/80
+                       hover:bg-gray-300
+                       active:bg-gray-200/60
                        transition-colors duration-150 ease
                        focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
               >
@@ -378,8 +379,8 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
               onClick={requestLogout}
               class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
                      rounded-lg cursor-pointer
-                     hover:bg-[rgba(0,0,0,0.06)] hover:text-[rgb(var(--color-primary))]
-                     active:bg-[rgba(0,0,0,0.1)]
+                     hover:bg-gray-300
+                     active:bg-gray-200/60
                      transition-colors duration-150 ease
                      focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
             >
@@ -601,8 +602,8 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
           }}
           class="w-8 h-8 rounded-lg flex items-center justify-center
                  text-[rgb(var(--color-text-secondary))] 
-                 hover:bg-white/10 
-                 active:bg-white/20 
+                 hover:bg-gray-200 
+                 active:bg-gray-300 
                  active:scale-95
                  transition-all duration-150 ease
                  focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
