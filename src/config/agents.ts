@@ -17,7 +17,7 @@ export const agents: Agent[] = [
   {
     id: 'doc-review',
     title: '文档评审',
-    description: '需求文档评审助手，支持多种文档格式的评审和分析',
+    description: '支持多种文档格式的评审和分析(仅回复)',
     icon: FiFolder,
     apiPath: '/agents/doc-review',
   },
