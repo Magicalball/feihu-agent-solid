@@ -12,6 +12,9 @@ export const [currentAgentId, setCurrentAgentId] = createSignal<string | null>(n
 // 当前是否正在发送消息
 export const [isSending, setIsSending] = createSignal(false);
 
+/** 正在发送消息的会话 ID（用于侧边栏「任务进行中」展示，不随切换会话而转移） */
+export const [sendingSessionId, setSendingSessionId] = createSignal<string | null>(null);
+
 // 上下文是否已截断
 const [isContextTruncatedState, setIsContextTruncatedState] = createSignal(false);
 
@@ -192,6 +195,16 @@ export const removeLastMessageIfPlaceholder = () => {
     setCurrentMessages(produce((draft) => {
       draft.pop();
     }));
+  }
+};
+
+/** 若最后一条是占位文案，则替换为「生成已取消」并结束流式状态（用户点击暂停时调用） */
+export const replacePlaceholderWithCancelled = (cancelledText: string) => {
+  const lastMessage = currentMessages[currentMessages.length - 1];
+  if (lastMessage?.role === 'assistant' && lastMessage.content === STREAMING_PLACEHOLDER_TEXT) {
+    const idx = currentMessages.length - 1;
+    setCurrentMessages(idx, 'content', cancelledText);
+    setCurrentMessages(idx, 'isStreaming', false);
   }
 };
 

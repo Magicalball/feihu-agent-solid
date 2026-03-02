@@ -124,9 +124,7 @@ export const initializeSessions = async (): Promise<void> => {
       setCurrentConversationIdToStorage(profile.id, activeSessionId || null);
 
       if (loadedSessions.length === 0) {
-        loadSessionMessages([]);
-        clearSelectedAgent();
-        clearCurrentAgent();
+        await createAndSwitchSession('默认会话');
         return;
       }
       const messages = fetchSessionHistoryFromService(activeSessionId);

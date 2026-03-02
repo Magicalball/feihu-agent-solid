@@ -33,6 +33,11 @@ export const TOAST_FILE_UPLOAD_SUCCESS = '文件上传成功';
 /** 用户菜单无障碍标签（SessionSidebar 头像按钮与弹窗共用） */
 export const ARIA_USER_MENU = '用户菜单';
 
+/** 侧边栏会话项：有进行中任务时的状态文案 */
+export const SESSION_TASK_ONGOING = '生成中';
+/** 侧边栏会话项：无进行中任务时的状态文案 */
+export const SESSION_NO_ONGOING_TASK = '无任务进行';
+
 // ---------- Toast 提示文案 ----------
 
 export const TOAST_SESSION_INIT_FAILED = '初始化会话失败';
@@ -72,6 +77,8 @@ export const TOAST_COPY_SUCCESS = '复制成功';
 export const TOAST_COPY_FAILED = '复制失败';
 export const TOAST_SEND_FAILED = '发送失败';
 export const TOAST_CANCELLED = '已取消';
+/** 用户暂停后，占位气泡替换为的文案 */
+export const STREAMING_CANCELLED_TEXT = '生成已取消';
 export const TOAST_CONFIG_NO_TEXT_VAR = '配置加载错误：未找到文本输入变量配置';
 export const TOAST_CONFIG_NO_FILE_VAR = '配置加载错误：未找到文件变量配置，无法上传文件';
 /** 输入达到最大字数时的 Toast 文案（参数为字数上限） */

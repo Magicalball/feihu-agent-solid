@@ -5,6 +5,7 @@ import {
   AI_CONTENT_DISCLAIMER,
   PLACEHOLDER_ANIMATION_CHARS,
   PLACEHOLDER_PREFIX,
+  STREAMING_CANCELLED_TEXT,
   TOAST_COPY_FAILED,
   TOAST_COPY_SUCCESS,
 } from '../constants/copy';
@@ -20,6 +21,8 @@ interface MessageItemProps {
 const MessageItem: Component<MessageItemProps> = (props) => {
   const isUser = createMemo(() => props.message.role === 'user');
   const isPlaceholder = createMemo(() => !isUser() && props.message.content === STREAMING_PLACEHOLDER_TEXT);
+  /** 与占位一致：正在生成、生成已取消 均不展示复制按钮 */
+  const showCopyButton = createMemo(() => !isPlaceholder() && props.message.content !== STREAMING_CANCELLED_TEXT);
   const [animIndex, setAnimIndex] = createSignal(0);
 
   createEffect(() => {
@@ -103,7 +106,7 @@ const MessageItem: Component<MessageItemProps> = (props) => {
                     reasoningContent={props.message.reasoningContent}
                   />
                 </Show>
-                <Show when={!isPlaceholder()}>
+                <Show when={showCopyButton()}>
                   <button
                     onClick={handleCopy}
                     class="absolute top-1 right-1 

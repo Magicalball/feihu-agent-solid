@@ -9,13 +9,17 @@ import { VsLayoutSidebarLeft } from 'solid-icons/vs';
 import {
   ARIA_USER_MENU,
   getToastAlreadyCurrentSession,
+  PLACEHOLDER_ANIMATION_CHARS,
+  SESSION_NO_ONGOING_TASK,
+  SESSION_TASK_ONGOING,
   TOAST_EXPAND_SIDEBAR_TO_RENAME,
   TOAST_GUEST_NO_DELETE_LAST,
   TOAST_GUEST_ONE_SESSION,
   TOAST_SESSION_NAME_EMPTY,
   TOAST_SETTINGS_WIP,
 } from '../constants/copy';
-import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isAuthenticated, isSessionLoading, clearSessionState } from '../stores/sessionStore';
+import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isSessionLoading, clearSessionState } from '../stores/sessionStore';
+import { sendingSessionId } from '../stores/chatStore';
 import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
 import { showLogin, userProfile, setUserProfile } from '../stores/appStore';
@@ -60,6 +64,16 @@ interface SessionItemProps {
 }
 
 const SessionItem: Component<SessionItemProps> = (props) => {
+  const isTaskOngoing = () => props.session.id === sendingSessionId();
+  const [animIndex, setAnimIndex] = createSignal(0);
+  createEffect(() => {
+    if (!isTaskOngoing()) return;
+    const id = setInterval(() => {
+      setAnimIndex((i) => (i + 1) % PLACEHOLDER_ANIMATION_CHARS.length);
+    }, 150);
+    onCleanup(() => clearInterval(id));
+  });
+
   return (
     <div
       class={`
@@ -99,8 +113,13 @@ const SessionItem: Component<SessionItemProps> = (props) => {
             <div class="text-sm font-medium text-[rgb(var(--color-text-primary))] truncate">
               {props.session.name}
             </div>
-            <div class="text-xs text-[rgb(var(--color-text-tertiary))] truncate">
-              {formatTime(props.session.createdAt)}
+            <div class="text-xs text-[rgb(var(--color-text-tertiary))] truncate flex items-center gap-1">
+              <span>{formatTime(props.session.createdAt)}</span>
+              <span aria-hidden="true">-</span>
+              <Show when={isTaskOngoing()} fallback={<span>{SESSION_NO_ONGOING_TASK}</span>}>
+                <span>{SESSION_TASK_ONGOING}</span>
+                <span class="inline-block w-4 text-center shrink-0" aria-hidden="true">{PLACEHOLDER_ANIMATION_CHARS[animIndex()]}</span>
+              </Show>
             </div>
           </div>
 

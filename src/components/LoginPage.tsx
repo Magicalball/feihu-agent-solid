@@ -344,7 +344,14 @@ const LoginPage: Component = () => {
         </div>
 
         <Show when={error()}>
-          <div class="mb-4 p-3 rounded-lg bg-red-100 text-red-800 text-sm" role="alert">
+          <div
+            class="mb-4 p-3 rounded-lg text-sm"
+            classList={{
+              'bg-green-100 text-green-800': error() === '注册成功，请登录',
+              'bg-red-100 text-red-800': error() !== '注册成功，请登录',
+            }}
+            role="alert"
+          >
             {error()}
           </div>
         </Show>

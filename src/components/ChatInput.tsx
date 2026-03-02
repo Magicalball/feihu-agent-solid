@@ -3,9 +3,9 @@ import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from
 import { Dynamic } from 'solid-js/web';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
-import { addUserMessage, isSending, setIsSending, finishStreamingMessage, clearCurrentAgent } from '../stores/chatStore';
+import { addUserMessage, isSending, setIsSending, setSendingSessionId, finishStreamingMessage, replacePlaceholderWithCancelled, clearCurrentAgent } from '../stores/chatStore';
 import { selectedAgent, clearSelectedAgent } from '../stores/agentStore';
-import { updateCurrentSessionAgentId } from '../stores/sessionStore';
+import { updateCurrentSessionAgentId, currentSessionId } from '../stores/sessionStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
@@ -18,6 +18,7 @@ import {
   TOAST_CONFIG_NO_TEXT_VAR,
   TOAST_INPUT_MAX_LENGTH,
   TOAST_SEND_FAILED,
+  STREAMING_CANCELLED_TEXT,
 } from '../constants/copy';
 
 interface ChatInputProps {
@@ -114,6 +115,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     setAbortController(controller);
 
     setIsSending(true);
+    setSendingSessionId(currentSessionId());
     const fileNames = filesSnapshot.map((f) => getFileChipText(f));
     addUserMessage(content, fileNames.length > 0 ? fileNames : undefined);
     setInput('');
@@ -159,6 +161,7 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       }
     } finally {
       setIsSending(false);
+      setSendingSessionId(null);
       setAbortController(null);
     }
   };
@@ -167,8 +170,10 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     const controller = abortController();
     if (controller) {
       controller.abort();
+      replacePlaceholderWithCancelled(STREAMING_CANCELLED_TEXT);
       finishStreamingMessage();
       setIsSending(false);
+      setSendingSessionId(null);
       setAbortController(null);
       showToast(TOAST_CANCELLED, 'info', 2000);
     }
