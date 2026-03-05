@@ -9,21 +9,36 @@ import {
   TOAST_COPY_FAILED,
   TOAST_COPY_SUCCESS,
 } from '../constants/copy';
-import { STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
+import { isSending, STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
 import { FaSolidRobot } from 'solid-icons/fa';
+import { FiCopy, FiShare2 } from 'solid-icons/fi';
 import { showToast } from '../stores/toastStore';
 
 interface MessageItemProps {
   message: Message;
+  isLastMessage?: boolean;
+  readonly?: boolean;
+  onShareSession?: () => void;
 }
 
 const MessageItem: Component<MessageItemProps> = (props) => {
   const isUser = createMemo(() => props.message.role === 'user');
   const isPlaceholder = createMemo(() => !isUser() && props.message.content === STREAMING_PLACEHOLDER_TEXT);
-  /** 与占位一致：正在生成、生成已取消 均不展示复制按钮 */
-  const showCopyButton = createMemo(() => !isPlaceholder() && props.message.content !== STREAMING_CANCELLED_TEXT);
   const [animIndex, setAnimIndex] = createSignal(0);
+  /** 保留原有逻辑：占位与“生成已取消”不展示右上角复制按钮 */
+  const showCopyButton = createMemo(() => !isPlaceholder() && props.message.content !== STREAMING_CANCELLED_TEXT);
+  const showQuickActions = createMemo(() =>
+    !props.readonly &&
+    !isUser() &&
+    !!props.isLastMessage &&
+    !isSending() &&
+    !props.message.isStreaming &&
+    !isPlaceholder() &&
+    props.message.content.trim() &&
+    props.message.content !== STREAMING_PLACEHOLDER_TEXT &&
+    props.message.content !== STREAMING_CANCELLED_TEXT
+  );
 
   createEffect(() => {
     if (!isPlaceholder()) return;
@@ -109,10 +124,10 @@ const MessageItem: Component<MessageItemProps> = (props) => {
                 <Show when={showCopyButton()}>
                   <button
                     onClick={handleCopy}
-                    class="absolute top-1 right-1 
-                           opacity-100 sm:opacity-0 sm:group-hover:opacity-100 
+                    class="absolute top-1 right-1
+                           opacity-100 sm:opacity-0 sm:group-hover:opacity-100
                            transition-opacity duration-(--transition-fast)
-                           p-1 sm:p-1.5 hover:bg-[rgb(var(--color-bg-tertiary))] 
+                           p-1 sm:p-1.5 hover:bg-[rgb(var(--color-bg-tertiary))]
                            rounded-sm cursor-pointer"
                     title="复制"
                   >
@@ -159,7 +174,31 @@ const MessageItem: Component<MessageItemProps> = (props) => {
         </Show>
         <Show when={!isUser() && !props.message.isStreaming && props.message.content.trim() && props.message.content !== STREAMING_PLACEHOLDER_TEXT}>
           <div class="text-xs text-[rgb(var(--color-text-tertiary))] mt-1.5">
-          {AI_CONTENT_DISCLAIMER}
+            {AI_CONTENT_DISCLAIMER}
+          </div>
+        </Show>
+        <Show when={showQuickActions()}>
+          <div class="mt-2 flex items-center gap-4 text-sm text-[rgb(var(--color-text-secondary))]">
+            <button
+              type="button"
+              onClick={handleCopy}
+              class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
+                     transition-colors duration-(--transition-fast)
+                     cursor-pointer"
+            >
+              <FiCopy class="w-4 h-4" />
+              <span>复制</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => props.onShareSession?.()}
+              class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
+                     transition-colors duration-(--transition-fast)
+                     cursor-pointer"
+            >
+              <FiShare2 class="w-4 h-4" />
+              <span>分享会话</span>
+            </button>
           </div>
         </Show>
       </div>

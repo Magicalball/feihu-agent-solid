@@ -1,7 +1,11 @@
 import { DEFAULT_API_BASE_URL } from '../constants';
 import { selectedAgent } from '../stores/agentStore';
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
+const isDev = import.meta.env.DEV;
+const devApiBase = 'http://localhost:2233/api';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (isDev ? devApiBase : DEFAULT_API_BASE_URL);
 
 /**
  * 获取当前 Agent 的完整 API 基础路径

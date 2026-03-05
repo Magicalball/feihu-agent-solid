@@ -4,7 +4,12 @@ import { getCurrentMessages, isContextTruncated } from '../stores/chatStore';
 import MessageItem from './MessageItem';
 import { MAX_CONTEXT_LENGTH } from '../constants/limits';
 
-const MessageList: Component = () => {
+interface MessageListProps {
+  readonly?: boolean;
+  onShareSession?: () => void;
+}
+
+const MessageList: Component<MessageListProps> = (props) => {
   let containerRef: HTMLDivElement | undefined;
   const [userScrolledUp, setUserScrolledUp] = createSignal(false);
 
@@ -90,7 +95,14 @@ const MessageList: Component = () => {
           </div>
         </Show>
         <For each={currentMessages()}>
-          {(message) => <MessageItem message={message} />}
+          {(message, index) => (
+            <MessageItem
+              message={message}
+              isLastMessage={index() === currentMessages().length - 1}
+              readonly={props.readonly}
+              onShareSession={props.onShareSession}
+            />
+          )}
         </For>
       </div>
     </div>

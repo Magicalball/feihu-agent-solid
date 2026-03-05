@@ -75,6 +75,13 @@ export const TOAST_GUEST_NO_DELETE_LAST = '这是最后一个啦，不能再删�
 export const TOAST_SETTINGS_WIP = '该功能正在施工ing';
 export const TOAST_COPY_SUCCESS = '复制成功';
 export const TOAST_COPY_FAILED = '复制失败';
+export const TOAST_SHARE_LOGIN_REQUIRED = '请先登录后再分享会话';
+export const TOAST_SHARE_NO_SESSION = '当前会话不可分享';
+export const TOAST_SHARE_LINK_COPIED = '分享链接已复制';
+export const TOAST_SHARE_REVOKED = '已删除旧分享链接';
+export const TOAST_SHARE_CREATE_FAILED = '创建分享链接失败';
+export const TOAST_SHARE_UPDATE_FAILED = '更新分享链接失败';
+export const TOAST_SHARE_NOT_FOUND = '未找到当前会话对应的分享链接';
 export const TOAST_SEND_FAILED = '发送失败';
 export const TOAST_CANCELLED = '已取消';
 /** 用户暂停后，占位气泡替换为的文案 */

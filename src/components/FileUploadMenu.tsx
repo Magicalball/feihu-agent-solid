@@ -3,6 +3,7 @@ import { createSignal, Show, createMemo, createEffect, onCleanup } from 'solid-j
 import { uploadFile, isValidUrl } from '../services/fileService';
 import { addFileById, addFileByUrl, setUploadingFile } from '../stores/fileStore';
 import { getDocumentTransferMethods } from '../stores/appConfigStore';
+import { selectedAgent } from '../stores/agentStore';
 import { showToast } from '../stores/toastStore';
 import { getFileTypeByExtension } from '../constants';
 import {
@@ -57,6 +58,8 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
   const supportsLocalFile = createMemo(() => transferMethods().includes('local_file'));
 
   const supportsRemoteUrl = createMemo(() => transferMethods().includes('remote_url'));
+
+  const hasAgent = createMemo(() => selectedAgent() != null);
 
   const handleLocalUpload = async () => {
     const input = document.createElement('input');
@@ -128,7 +131,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                disabled:opacity-50 disabled:cursor-not-allowed 
                disabled:hover:bg-white/60 disabled:hover:border-[rgb(var(--color-border))] 
                disabled:active:bg-white/60 disabled:active:scale-100"
-        disabled={isUploading()}
+        disabled={isUploading() || !hasAgent()}
       >
         <svg
           class="w-4 h-4 sm:w-5 sm:h-5 text-[rgb(var(--color-text-secondary))]"
@@ -168,7 +171,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                      disabled:opacity-50 disabled:cursor-not-allowed 
                      disabled:hover:bg-transparent disabled:hover:scale-100 
                      disabled:active:bg-transparent disabled:active:scale-100"
-              disabled={isUploading()}
+              disabled={isUploading() || !hasAgent()}
             >
               <svg
                 class="w-4 h-4 mr-2 text-[rgb(var(--color-text-secondary))]"
@@ -207,6 +210,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                        focus:border-white/50
                        transition-all duration-150 ease
                        disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!hasAgent()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     handleUrlUpload();
@@ -229,6 +233,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
                        disabled:hover:shadow-sm 
                        disabled:active:bg-[rgb(var(--color-text-tertiary))] 
                        disabled:active:scale-100"
+                disabled={!hasAgent()}
               >
                 通过 URL 上传
               </button>

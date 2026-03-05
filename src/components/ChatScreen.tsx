@@ -13,6 +13,18 @@ import {
   selectedAgent
 } from '../stores/agentStore';
 import { updateCurrentSessionAgentId } from '../stores/sessionStore';
+import ShareDialog from './ShareDialog';
+import {
+  closeShareDialog,
+  createAndCopyShareLink,
+  existingShareViewUrl,
+  isShareDialogLoading,
+  isShareDialogOpen,
+  openShareDialog,
+  refreshAndCopyShareLink,
+  revokeExistingShareLink,
+  shareDialogMode,
+} from '../stores/shareStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
@@ -194,7 +206,7 @@ const ChatScreen: Component = () => {
               </div>
             </Show>
             <Show when={hasMessages()}>
-              <MessageList />
+              <MessageList onShareSession={openShareDialog} />
             </Show>
           </div>
           {/* 输入栏叠在底部，左右下留出空间避免遮挡滚动条，保持居中 */}
@@ -208,6 +220,16 @@ const ChatScreen: Component = () => {
           </div>
         </div>
       </div>
+      <ShareDialog
+        open={isShareDialogOpen()}
+        mode={shareDialogMode()}
+        loading={isShareDialogLoading()}
+        existingPublicUrl={existingShareViewUrl()}
+        onClose={closeShareDialog}
+        onCopyShareLink={createAndCopyShareLink}
+        onRefreshShareLink={refreshAndCopyShareLink}
+        onRevokeExistingLink={revokeExistingShareLink}
+      />
     </div>
   );
 };
