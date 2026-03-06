@@ -266,6 +266,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
   const [popoverOpen, setPopoverOpen] = createSignal(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = createSignal(false);
   const [containerEl, setContainerEl] = createSignal<HTMLElement | null>(null);
+  let popoverEl: HTMLDivElement | undefined;
   const displayName = () => props.profile.nickname || props.profile.username;
 
   const requestLogout = () => {
@@ -278,13 +279,22 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
     props.onLogout();
   };
 
-  // 点击外部关闭：用 document 捕获阶段监听，避免受侧边栏 stacking context 影响
+  const popoverPosition = () => {
+    const el = containerEl();
+    if (!el) return { bottom: 0, left: 0 };
+    const rect = el.getBoundingClientRect();
+    return { bottom: window.innerHeight - rect.top + 8, left: rect.left };
+  };
+
+  // 点击外部关闭：排除触发区域和弹出层本身
   createEffect(() => {
     if (!popoverOpen()) return;
     const el = containerEl();
     const handler = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (el && target && !el.contains(target)) setPopoverOpen(false);
+      if (el && target && !el.contains(target) && !(popoverEl?.contains(target))) {
+        setPopoverOpen(false);
+      }
     };
     const t = setTimeout(() => document.addEventListener('click', handler, true), 0);
     onCleanup(() => {
@@ -351,16 +361,19 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
         </div>
       </Show>
 
-      {/* 弹出层：宽度与侧边栏展开一致 300px，左对齐侧边栏，位于头像上方；点击外部关闭由 document 捕获监听处理 */}
+      {/* 弹出层：Portal 到 body，避免被侧边栏 overflow-hidden 裁剪 */}
       <Show when={popoverOpen()}>
-        <div
-          class="absolute bottom-full left-0 mb-2 w-[300px] z-50
-                 bg-gray-100 rounded-xl border border-gray-200/80 shadow-lg overflow-hidden
-                 animate-fade-in"
-          role="dialog"
-          aria-label={ARIA_USER_MENU}
-          onClick={(e) => e.stopPropagation()}
-        >
+        <Portal>
+          <div
+            ref={popoverEl}
+            class="fixed w-[300px] z-50
+                   bg-gray-100 rounded-xl border border-gray-200/80 shadow-lg overflow-hidden
+                   animate-fade-in"
+            style={{ bottom: `${popoverPosition().bottom}px`, left: `${popoverPosition().left}px` }}
+            role="dialog"
+            aria-label={ARIA_USER_MENU}
+            onClick={(e) => e.stopPropagation()}
+          >
           <div class="p-4 border-b border-gray-200/80 flex items-center gap-3">
             <Show
               when={props.profile.avatarUrl}
@@ -424,6 +437,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
             </button>
           </div>
         </div>
+        </Portal>
       </Show>
 
       {/* 登出二次确认：Portal 到 body，避免侧边栏 backdrop-filter 导致 fixed 被限制在 80px 内 */}
