@@ -1,0 +1,18 @@
+/**
+ * 开发/更新日志，供设置页「关于」区块展示
+ */
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  entries: string[];
+}
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.1.0',
+    date: '2026-03-06',
+    entries: [
+      '内测版本发布',
+    ],
+  },
+];

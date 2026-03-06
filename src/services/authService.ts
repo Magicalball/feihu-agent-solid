@@ -65,6 +65,71 @@ function setProfile(profile: UserProfile): void {
   localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
 }
 
+/**
+ * 仅本地更新显示名称（nickname），不请求后端；用于设置页「账户」修改名称。
+ * 若后端提供 PATCH /api/user/profile，可在此处改为请求后 setProfile(updated)。
+ */
+export function updateNicknameLocal(nickname: string): UserProfile | null {
+  const p = getStoredProfile();
+  if (!p) return null;
+  const next: UserProfile = { ...p, nickname };
+  setProfile(next);
+  return next;
+}
+
+export type UpdateProfilePayload = {
+  nickname?: string;
+  avatarUrl?: string;
+};
+
+/**
+ * 远端更新用户资料（PUT /api/user/profile）。
+ * - 需要 Authorization: Bearer
+ * - 401 时尝试 refresh 后重试一次
+ * - 成功后写回本地 profile（localStorage）
+ */
+export async function updateProfileRemote(payload: UpdateProfilePayload): Promise<UserProfile> {
+  const access = getStoredAccessToken();
+  if (!access) throw new Error('未登录');
+
+  const doUpdate = async (token: string): Promise<UserProfile> => {
+    const res = await fetch(`${API_BASE_URL}/user/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.status === 401) {
+      const err = new Error('未登录') as Error & { status?: number };
+      err.status = 401;
+      throw err;
+    }
+    return parseResponse<UserProfile>(res);
+  };
+
+  try {
+    const updated = await doUpdate(access);
+    setProfile(updated);
+    return updated;
+  } catch (e) {
+    const err = e as (Error & { status?: number; code?: number }) | undefined;
+    const isUnauthorized = err?.status === 401 || err?.code === 401;
+    if (!isUnauthorized) throw e;
+
+    const refreshed = await refreshToken();
+    if (!refreshed) throw new Error('未登录');
+    const newToken = getStoredAccessToken();
+    if (!newToken) throw new Error('未登录');
+
+    const updated = await doUpdate(newToken);
+    setProfile(updated);
+    return updated;
+  }
+}
+
 export function clearAuthStorage(): void {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);

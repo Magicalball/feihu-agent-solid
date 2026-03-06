@@ -42,6 +42,8 @@ export const SESSION_NO_ONGOING_TASK = '无任务进行';
 
 export const TOAST_SESSION_INIT_FAILED = '初始化会话失败';
 export const TOAST_SESSION_NAME_UPDATED = '会话名称修改成功';
+/** 设置页账户：显示名称修改成功 */
+export const TOAST_PROFILE_NAME_UPDATED = '显示名称已更新';
 export const TOAST_SESSION_DELETED = '会话删除成功';
 export const TOAST_EXPAND_SIDEBAR_TO_RENAME = '请先展开侧边栏再重命名会话';
 export const TOAST_SESSION_NAME_EMPTY = '会话名称不能为空';

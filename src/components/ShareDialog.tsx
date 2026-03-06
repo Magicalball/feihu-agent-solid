@@ -1,5 +1,7 @@
 import type { Component } from 'solid-js';
 import { Show, createSignal } from 'solid-js';
+import { TOAST_SESSION_NAME_EMPTY } from '../constants/copy';
+import { showToast } from '../stores/toastStore';
 
 type ShareDialogMode = 'initial' | 'exists';
 
@@ -8,14 +10,56 @@ interface ShareDialogProps {
   mode: ShareDialogMode;
   loading?: boolean;
   existingPublicUrl?: string;
+  /** initial 模式下展示并可修改的会话名称 */
+  sessionName?: string;
+  /** initial 模式下当前会话 id，用于修改名称 */
+  sessionId?: string | null;
+  /** 修改会话名称回调，修改的即会话名称（侧边栏同源） */
+  onRenameSession?: (sessionId: string, name: string) => Promise<void>;
   onClose: () => void;
   onCopyShareLink: () => void;
   onRefreshShareLink: () => void;
   onRevokeExistingLink: () => void;
 }
 
+const DISPLAY_NAME_PLACEHOLDER = '未命名会话';
+const SESSION_NAME_MAX_LENGTH = 50;
+
 const ShareDialog: Component<ShareDialogProps> = (props) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
+  const [isEditingName, setIsEditingName] = createSignal(false);
+  const [renameDraft, setRenameDraft] = createSignal('');
+
+  const displayName = () => (props.sessionName?.trim() || DISPLAY_NAME_PLACEHOLDER);
+  const canRename = () => !!props.sessionId && typeof props.onRenameSession === 'function';
+
+  const startRename = () => {
+    setRenameDraft(displayName() === DISPLAY_NAME_PLACEHOLDER ? '' : (props.sessionName ?? ''));
+    setIsEditingName(true);
+  };
+
+  const commitRename = async () => {
+    const trimmed = renameDraft().trim();
+    if (trimmed.length === 0) {
+      showToast(TOAST_SESSION_NAME_EMPTY, 'warning', 2000);
+      return;
+    }
+    if (trimmed.length > SESSION_NAME_MAX_LENGTH) return;
+    const sid = props.sessionId;
+    if (!sid || !props.onRenameSession) return;
+    try {
+      await props.onRenameSession(sid, trimmed);
+      setIsEditingName(false);
+      setRenameDraft('');
+    } catch {
+      // 错误已在 updateSessionName 内 toast
+    }
+  };
+
+  const cancelRename = () => {
+    setIsEditingName(false);
+    setRenameDraft('');
+  };
 
   return (
     <>
@@ -34,9 +78,62 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
             <Show
               when={props.mode === 'exists'}
               fallback={
-                <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5 leading-relaxed">
-                  创建链接后发送的消息不会被共享。具有 URL 的用户将能够查看共享对话。
-                </p>
+                <>
+                  <Show when={props.mode === 'initial'}>
+                    <div class="mb-4">
+                      <Show
+                        when={!isEditingName()}
+                        fallback={
+                          <div class="flex flex-col gap-2">
+                            <input
+                              type="text"
+                              value={renameDraft()}
+                              onInput={(e) => setRenameDraft((e.target as HTMLInputElement).value)}
+                              maxLength={SESSION_NAME_MAX_LENGTH}
+                              placeholder={DISPLAY_NAME_PLACEHOLDER}
+                              class="w-full px-3 py-2 rounded-lg border border-[rgb(var(--color-border-subtle))] bg-[rgb(var(--color-bg-primary))] text-sm text-[rgb(var(--color-text-primary))] placeholder:text-[rgb(var(--color-text-tertiary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                            />
+                            <div class="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={cancelRename}
+                                class="px-3 py-1.5 text-sm rounded-lg border border-[rgb(var(--color-border-subtle))] text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                onClick={commitRename}
+                                disabled={!renameDraft().trim()}
+                                class="px-3 py-1.5 text-sm rounded-lg bg-[rgb(var(--color-primary))] text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                              >
+                                确定
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      >
+                        <div class="flex items-center justify-between gap-3">
+                          <span class="text-sm text-[rgb(var(--color-text-primary))] truncate min-w-0 flex-1">
+                            {displayName()}
+                          </span>
+                          <Show when={canRename()}>
+                            <button
+                              type="button"
+                              onClick={startRename}
+                              class="shrink-0 px-3 py-1.5 text-sm rounded-lg border border-[rgb(var(--color-border-subtle))] text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                            >
+                              修改名称
+                            </button>
+                          </Show>
+                        </div>
+                      </Show>
+                    </div>
+                  </Show>
+                  <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5 leading-relaxed">
+                    创建链接后发送的消息不会被共享。具有 URL 的用户将能够查看共享对话。
+                  </p>
+                </>
               }
             >
               <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5 leading-relaxed">

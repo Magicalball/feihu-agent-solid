@@ -16,7 +16,6 @@ import {
   TOAST_GUEST_NO_DELETE_LAST,
   TOAST_GUEST_ONE_SESSION,
   TOAST_SESSION_NAME_EMPTY,
-  TOAST_SETTINGS_WIP,
 } from '../constants/copy';
 import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isSessionLoading, clearSessionState } from '../stores/sessionStore';
 import { sendingSessionId } from '../stores/chatStore';
@@ -32,6 +31,8 @@ interface SessionSidebarProps {
   isSmallScreen?: boolean;
   onToggleCollapse: () => void;
   onAgentSelectClick?: () => void;
+  /** 点击「设置」时打开设置面板；未传则不展示设置入口 */
+  onSettings?: () => void;
 }
 
 //格式化时间显示
@@ -393,6 +394,21 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
                 设置
               </button>
             </Show>
+            <button
+              type="button"
+              onClick={() => {
+                window.open('https://njfeihu.weixintong365.com:8080/blog/using-doc/', '_blank', 'noopener,noreferrer');
+                setPopoverOpen(false);
+              }}
+              class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
+                     rounded-lg cursor-pointer
+                     hover:bg-gray-300
+                     active:bg-gray-200/60
+                     transition-colors duration-150 ease
+                     focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
+            >
+              文档&帮助
+            </button>
             <button
               type="button"
               onClick={requestLogout}
@@ -837,7 +853,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
               isCollapsed={props.isCollapsed}
               profile={profile()}
               onLogout={handleLogout}
-              onSettings={() => showToast(TOAST_SETTINGS_WIP, 'info', 2000)}
+              onSettings={props.onSettings}
             />
           )}
         </Show>

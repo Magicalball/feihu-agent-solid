@@ -6,7 +6,7 @@ import MessageList from './MessageList';
 import ChatInput from './ChatInput';
 import { getCurrentMessages } from '../stores/chatStore';
 import SessionSidebar from './SessionSidebar';
-import { initializeSessions } from '../stores/sessionStore';
+import { currentSession, initializeSessions, updateSessionName } from '../stores/sessionStore';
 import {
   agents,
   selectAgent,
@@ -14,6 +14,7 @@ import {
 } from '../stores/agentStore';
 import { updateCurrentSessionAgentId } from '../stores/sessionStore';
 import ShareDialog from './ShareDialog';
+import SettingsPanel from './SettingsPanel';
 import {
   closeShareDialog,
   createAndCopyShareLink,
@@ -31,6 +32,7 @@ const ChatScreen: Component = () => {
   const [isAgentModalOpen, setIsAgentModalOpen] = createSignal(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = createSignal(false);
   const [isSmallScreen, setIsSmallScreen] = createSignal(false);
+  const [isSettingsOpen, setIsSettingsOpen] = createSignal(false);
 
   // 检查消息是否存在（响应式）
   const hasMessages = createMemo(() => getCurrentMessages().length > 0);
@@ -100,6 +102,7 @@ const ChatScreen: Component = () => {
           isSmallScreen={true}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
           onAgentSelectClick={handleAgentSelectClick}
+          onSettings={() => setIsSettingsOpen(true)}
         />
       </Show>
 
@@ -110,6 +113,7 @@ const ChatScreen: Component = () => {
           isSmallScreen={true}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
           onAgentSelectClick={handleAgentSelectClick}
+          onSettings={() => setIsSettingsOpen(true)}
         />
       </Show>
 
@@ -120,6 +124,7 @@ const ChatScreen: Component = () => {
           isSmallScreen={false}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
           onAgentSelectClick={handleAgentSelectClick}
+          onSettings={() => setIsSettingsOpen(true)}
         />
       </Show>
 
@@ -225,10 +230,19 @@ const ChatScreen: Component = () => {
         mode={shareDialogMode()}
         loading={isShareDialogLoading()}
         existingPublicUrl={existingShareViewUrl()}
+        sessionName={currentSession()?.name ?? ''}
+        sessionId={currentSession()?.id ?? null}
+        onRenameSession={async (sessionId, name) => {
+          await updateSessionName(sessionId, name);
+        }}
         onClose={closeShareDialog}
         onCopyShareLink={createAndCopyShareLink}
         onRefreshShareLink={refreshAndCopyShareLink}
         onRevokeExistingLink={revokeExistingShareLink}
+      />
+      <SettingsPanel
+        open={isSettingsOpen()}
+        onClose={() => setIsSettingsOpen(false)}
       />
     </div>
   );
