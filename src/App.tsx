@@ -7,7 +7,7 @@ import LoginPage from './components/LoginPage';
 import ToastContainer from './components/Toast';
 import ShareViewPage from './components/ShareViewPage';
 import { getOrCreateUserId } from './services/userService';
-import { hasStarted, getAccessToken, getStoredProfile, checkAuth } from './services/authService';
+import { hasStarted, getAccessToken, getStoredProfile, checkAuth, clearAuthStorage } from './services/authService';
 import { isFromWechatWork, getWechatWorkCodeFromUrl } from './utils/wechatWork';
 
 const App: Component = () => {
@@ -36,6 +36,7 @@ const App: Component = () => {
       setUserProfile(getStoredProfile());
       checkAuth().then((result) => {
         if (!result.loggedIn) {
+          clearAuthStorage();
           setUserProfile(null);
           showLogin();
         }

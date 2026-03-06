@@ -15,6 +15,7 @@ import {
   forgotPassword,
   changePassword,
   loginWithWechatWorkCode,
+  clearAuthStorage,
 } from '../services/authService';
 import type { LoginCredentials, RegisterPayload } from '../types/auth';
 import { showToast } from '../stores/toastStore';
@@ -190,6 +191,8 @@ const LoginPage: Component = () => {
   };
 
   const handleGuestContinue = () => {
+    // 游客继续：确保不携带任何历史 token，避免被 401 拉回登录页
+    clearAuthStorage();
     setHasStarted();
     clearWechatWorkLoggedOutFlag();
     showChat();

@@ -201,6 +201,8 @@ export async function checkAuth(): Promise<{
     setProfile(user);
     return { loggedIn: true, user };
   } catch {
+    // 会话无效/过期：清理本地 token 与 profile，避免进入“半登录态”
+    clearAuthStorage();
     return { loggedIn: false };
   }
 }

@@ -104,7 +104,7 @@ const SessionItem: Component<SessionItemProps> = (props) => {
       onClick={() => { if (!props.disabled) props.onClick(); }}
     >
       <Show when={!props.isCollapsed}>
-        <div class="flex items-center gap-3 flex-1 min-w-0">
+        <div class="flex items-center gap-3 flex-1 min-w-0 whitespace-nowrap">
           <div class="w-8 h-8 rounded-lg bg-white/50 backdrop-blur-sm 
                       flex items-center justify-center shrink-0 
                       border border-white/20">
@@ -195,6 +195,7 @@ const GuestUserInfo: Component<GuestUserInfoProps> = (props) => {
                  rounded-xl 
                  font-semibold
                  flex items-center justify-center gap-2
+                 whitespace-nowrap
                  hover:bg-[rgb(var(--color-primary-hover))] 
                  hover:shadow-md
                  active:bg-[rgb(var(--color-primary))] 
@@ -315,7 +316,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
   );
 
   return (
-    <div ref={setContainerEl} class="w-full flex items-center px-4 py-3 gap-3 relative">
+    <div ref={setContainerEl} class="w-full flex items-center px-4 py-3 gap-3 relative whitespace-nowrap">
       {/* 展开态：左侧头像 | 中间昵称+邮箱上下排 | 右侧登出图标 */}
       <Show when={!props.isCollapsed}>
         <AvatarButton />
@@ -608,6 +609,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         glass-sm
         border-r border-white/20
         transition-all duration-300 ease-in-out
+        overflow-hidden
         ${props.isCollapsed ? 'w-20' : 'w-[300px]'}
         ${props.isSmallScreen && !props.isCollapsed 
           ? 'fixed left-0 top-0 z-50' 
@@ -622,7 +624,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
       `}>
         {/* Logo（纯展示；收起时不显示） */}
         <Show when={!props.isCollapsed}>
-          <div class="flex items-center gap-2 min-w-0 cursor-default">
+          <div class="flex items-center gap-2 min-w-0 cursor-default whitespace-nowrap">
             <img src="/logo.png" alt="Logo" class="w-8 h-8 shrink-0" />
             <span class="text-lg font-semibold text-[rgb(var(--color-text-primary))] truncate">
               FaeHive
@@ -655,6 +657,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
           class={`
             w-full px-4 py-3 rounded-xl
             flex items-center gap-3
+            whitespace-nowrap
             bg-white/60 backdrop-blur-sm
             border border-transparent
             text-[rgb(var(--color-text-primary))] 
@@ -679,7 +682,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
                               border border-white/20">
                     <FiMessageSquare class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
                   </div>
-                  <span class="flex-1 text-left truncate text-[rgb(var(--color-text-secondary))]">
+                  <span class="flex-1 text-left truncate whitespace-nowrap text-[rgb(var(--color-text-secondary))]">
                     未选择功能
                   </span>
                 </>
@@ -690,7 +693,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
                           border border-white/20">
                 <Dynamic component={currentAgent()!.icon} class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
               </div>
-              <span class="flex-1 text-left truncate">
+              <span class="flex-1 text-left truncate whitespace-nowrap">
                 {currentAgent()!.title}
               </span>
             </Show>
@@ -724,6 +727,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
           class={`
             w-full px-4 py-3 rounded-xl
             flex items-center gap-2
+            whitespace-nowrap
             bg-white/60 backdrop-blur-sm
             border border-transparent
             text-[rgb(var(--color-text-primary))] 
@@ -751,7 +755,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
       </div>
       
       {/* 会话列表 */}
-      <div class="flex-1 overflow-y-auto px-3 py-2 space-y-1 min-h-0">
+      <div class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2 space-y-1 min-h-0">
         <For each={sessions}>
           {(session) => (
             <Show
