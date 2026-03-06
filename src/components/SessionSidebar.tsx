@@ -316,7 +316,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
   );
 
   return (
-    <div ref={setContainerEl} class="w-full flex items-center px-4 py-3 gap-3 relative whitespace-nowrap">
+    <div ref={setContainerEl} class="w-full flex items-center px-4 py-3 gap-3 relative">
       {/* 展开态：左侧头像 | 中间昵称+邮箱上下排 | 右侧登出图标 */}
       <Show when={!props.isCollapsed}>
         <AvatarButton />
