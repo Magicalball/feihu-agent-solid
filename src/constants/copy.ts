@@ -86,6 +86,7 @@ export const TOAST_SHARE_UPDATE_FAILED = '更新分享链接失败';
 export const TOAST_SHARE_NOT_FOUND = '未找到当前会话对应的分享链接';
 export const TOAST_SEND_FAILED = '发送失败';
 export const TOAST_CANCELLED = '已取消';
+export const TOAST_ADMIN_FORBIDDEN = '无权限访问管理后台';
 /** 用户暂停后，占位气泡替换为的文案 */
 export const STREAMING_CANCELLED_TEXT = '生成已取消';
 export const TOAST_CONFIG_NO_TEXT_VAR = '配置加载错误：未找到文本输入变量配置';

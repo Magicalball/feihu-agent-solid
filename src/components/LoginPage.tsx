@@ -6,7 +6,7 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { showChat, setUserProfile, userProfile } from '../stores/appStore';
+import { showChat, setPostLoginRedirectPath, setUserProfile, userProfile } from '../stores/appStore';
 import {
   login,
   register,
@@ -21,6 +21,8 @@ import type { LoginCredentials, RegisterPayload } from '../types/auth';
 import { showToast } from '../stores/toastStore';
 import { TOAST_PASSWORD_CHANGED } from '../constants/copy';
 import { isFromWechatWork, getWechatWorkCodeFromUrl, getWechatWorkAuthUrl, isWechatWorkLoggedOut, clearWechatWorkLoggedOutFlag } from '../utils/wechatWork';
+import { handlePostLoginRedirect } from '../services/adminAccess';
+import { replacePath } from '../services/navigation';
 
 type FormMode = 'login' | 'register';
 
@@ -100,7 +102,7 @@ const LoginPage: Component = () => {
             } catch {
               window.history.replaceState({}, '', window.location.pathname);
             }
-            showChat();
+            if (!handlePostLoginRedirect()) showChat();
           }
         })
         .catch((err: unknown) => {
@@ -143,7 +145,7 @@ const LoginPage: Component = () => {
         setShowChangePasswordModal(true);
       } else {
         clearWechatWorkLoggedOutFlag();
-        showChat();
+        if (!handlePostLoginRedirect()) showChat();
       }
     } catch (err: unknown) {
       const ex = err as Error & { code?: number; data?: { lockedUntil?: string } };
@@ -193,8 +195,10 @@ const LoginPage: Component = () => {
   const handleGuestContinue = () => {
     // 游客继续：确保不携带任何历史 token，避免被 401 拉回登录页
     clearAuthStorage();
+    setPostLoginRedirectPath(null);
     setHasStarted();
     clearWechatWorkLoggedOutFlag();
+    replacePath('/');
     showChat();
   };
 
@@ -239,7 +243,7 @@ const LoginPage: Component = () => {
     setChangePwdConfirm('');
     setChangePwdError(null);
     clearWechatWorkLoggedOutFlag();
-    showChat();
+    if (!handlePostLoginRedirect()) showChat();
   };
 
   const submitChangePassword = async (e: Event) => {

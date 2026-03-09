@@ -9,16 +9,29 @@ import ShareViewPage from './components/ShareViewPage';
 import { getOrCreateUserId } from './services/userService';
 import { hasStarted, getAccessToken, getStoredProfile, checkAuth, clearAuthStorage } from './services/authService';
 import { isFromWechatWork, getWechatWorkCodeFromUrl } from './utils/wechatWork';
+import AdminDashboardPage from './components/AdminDashboardPage';
+import { ensureAdminAccess } from './services/adminAccess';
+import { getShareTokenFromPath, getCurrentPath, isSharePath } from './services/navigation';
 
 const App: Component = () => {
   const [shareToken, setShareToken] = createSignal<string | null>(null);
 
   // 初始化：用户 ID；根据持久化决定是否跳过 welcome；有 token 时校验会话，无 token 且已走过 Start 视为游客（设计文档 6）
   onMount(() => {
-    const path = window.location.pathname || '';
-    const sharePathMatch = path.match(/^\/s\/([^/]+)$/);
-    if (sharePathMatch && sharePathMatch[1]) {
-      setShareToken(decodeURIComponent(sharePathMatch[1]));
+    const path = getCurrentPath();
+    if (isSharePath(path)) {
+      setShareToken(getShareTokenFromPath(path));
+      return;
+    }
+    if (path === '/admin') {
+      // 避免停留在 welcome：有 token 则先进入 chat（后台校验），无 token 则进入 login
+      if (getAccessToken()) {
+        setCurrentPage('chat');
+        setUserProfile(getStoredProfile());
+      } else {
+        setCurrentPage('login');
+      }
+      void ensureAdminAccess('app_init');
       return;
     }
 
@@ -63,6 +76,9 @@ const App: Component = () => {
             </Show>
             <Show when={currentPage() === 'chat'}>
               <ChatScreen />
+            </Show>
+            <Show when={currentPage() === 'admin'}>
+              <AdminDashboardPage />
             </Show>
           </>
         }

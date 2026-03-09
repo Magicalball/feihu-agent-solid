@@ -23,6 +23,7 @@ import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
 import { showLogin, userProfile, setUserProfile } from '../stores/appStore';
 import { logout } from '../services/authService';
+import { goToAdmin } from '../services/adminAccess';
 import type { Session } from '../types/session';
 import type { UserProfile } from '../types/auth';
 
@@ -268,6 +269,7 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
   const [containerEl, setContainerEl] = createSignal<HTMLElement | null>(null);
   let popoverEl: HTMLDivElement | undefined;
   const displayName = () => props.profile.nickname || props.profile.username;
+  const isAdmin = () => Array.isArray(props.profile.roles) && props.profile.roles.includes('ADMIN');
 
   const requestLogout = () => {
     setPopoverOpen(false);
@@ -391,6 +393,23 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
             </div>
           </div>
           <div class="py-1 px-2">
+            <Show when={isAdmin()}>
+              <button
+                type="button"
+                onClick={() => {
+                  void goToAdmin();
+                  setPopoverOpen(false);
+                }}
+                class="w-full px-4 py-2.5 text-left text-sm text-[rgb(var(--color-text-primary))]
+                       rounded-lg cursor-pointer
+                       hover:bg-gray-300
+                       active:bg-gray-200/60
+                       transition-colors duration-150 ease
+                       focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
+              >
+                管理后台
+              </button>
+            </Show>
             <Show when={typeof props.onSettings === 'function'}>
               <button
                 type="button"
