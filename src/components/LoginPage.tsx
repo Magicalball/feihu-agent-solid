@@ -23,6 +23,8 @@ import { TOAST_PASSWORD_CHANGED } from '../constants/copy';
 import { isFromWechatWork, getWechatWorkCodeFromUrl, getWechatWorkAuthUrl, isWechatWorkLoggedOut, clearWechatWorkLoggedOutFlag } from '../utils/wechatWork';
 import { handlePostLoginRedirect } from '../services/adminAccess';
 import { replacePath } from '../services/navigation';
+import { POST_LOGIN_NOTICE } from '../constants/globalNotice';
+import { showGlobalNotice } from '../stores/globalNoticeStore';
 
 type FormMode = 'login' | 'register';
 
@@ -103,6 +105,7 @@ const LoginPage: Component = () => {
               window.history.replaceState({}, '', window.location.pathname);
             }
             if (!handlePostLoginRedirect()) showChat();
+            if (POST_LOGIN_NOTICE) showGlobalNotice(POST_LOGIN_NOTICE);
           }
         })
         .catch((err: unknown) => {
@@ -146,6 +149,7 @@ const LoginPage: Component = () => {
       } else {
         clearWechatWorkLoggedOutFlag();
         if (!handlePostLoginRedirect()) showChat();
+        if (POST_LOGIN_NOTICE) showGlobalNotice(POST_LOGIN_NOTICE);
       }
     } catch (err: unknown) {
       const ex = err as Error & { code?: number; data?: { lockedUntil?: string } };
@@ -244,6 +248,7 @@ const LoginPage: Component = () => {
     setChangePwdError(null);
     clearWechatWorkLoggedOutFlag();
     if (!handlePostLoginRedirect()) showChat();
+    if (POST_LOGIN_NOTICE) showGlobalNotice(POST_LOGIN_NOTICE);
   };
 
   const submitChangePassword = async (e: Event) => {

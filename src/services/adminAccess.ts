@@ -3,6 +3,8 @@ import { consumePostLoginRedirectPath, setPostLoginRedirectPath, setUserProfile,
 import { checkAuth, getAccessToken } from './authService';
 import { TOAST_ADMIN_FORBIDDEN } from '../constants/copy';
 import { pushPath, replacePath } from './navigation';
+import { POST_LOGIN_NOTICE } from '../constants/globalNotice';
+import { showGlobalNotice } from '../stores/globalNoticeStore';
 
 const ADMIN_ROLE = 'ADMIN';
 const ADMIN_PATH = '/admin' as const;
@@ -35,6 +37,9 @@ export async function ensureAdminAccess(from: 'user_action' | 'app_init'): Promi
   setUserProfile(result.user);
   if (isAdminRoles(result.user.roles)) {
     showAdmin();
+    if (POST_LOGIN_NOTICE?.mode === 'urgent') {
+      showGlobalNotice(POST_LOGIN_NOTICE);
+    }
     return;
   }
 

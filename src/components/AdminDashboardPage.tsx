@@ -1,14 +1,30 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, For, Show } from 'solid-js';
-import { FiHome, FiFileText, FiSettings } from 'solid-icons/fi';
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { FiHome, FiFileText, FiSettings, FiMenu } from 'solid-icons/fi';
 import { Dynamic } from 'solid-js/web';
 import { showChat, userProfile } from '../stores/appStore';
 import { replacePath } from '../services/navigation';
 
+const MEDIA_MD = '(min-width: 768px)';
 type AdminSection = 'overview' | 'documents' | 'settings';
 
 const AdminDashboardPage: Component = () => {
   const [section, setSection] = createSignal<AdminSection>('overview');
+  const [isSmallScreen, setIsSmallScreen] = createSignal(
+    typeof window !== 'undefined' && !window.matchMedia(MEDIA_MD).matches
+  );
+  const [isNavOpen, setIsNavOpen] = createSignal(false);
+
+  onMount(() => {
+    const mql = window.matchMedia(MEDIA_MD);
+    const handle = () => {
+      const small = !mql.matches;
+      setIsSmallScreen(small);
+      if (small) setIsNavOpen(false);
+    };
+    mql.addEventListener('change', handle);
+    onCleanup(() => mql.removeEventListener('change', handle));
+  });
 
   const navItems = createMemo(() => [
     { id: 'overview' as const, label: '概览', icon: FiHome },
@@ -35,6 +51,22 @@ const AdminDashboardPage: Component = () => {
       <header class="shrink-0 bg-[rgb(var(--color-bg-secondary))] border-b border-[rgb(var(--color-border))]">
         <div class="w-full px-4 md:px-6 py-3 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2 min-w-0 select-none">
+            <Show when={isSmallScreen()}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  setIsNavOpen((o) => !o);
+                  e.currentTarget.blur();
+                }}
+                class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0
+                       text-[rgb(var(--color-text-secondary))] hover:bg-gray-200 active:bg-gray-300
+                       transition-all duration-150 ease
+                       focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset"
+                aria-label={isNavOpen() ? '收起菜单' : '展开菜单'}
+              >
+                <FiMenu class="w-5 h-5" />
+              </button>
+            </Show>
             <img src="/logo.png" alt="FaeHive Logo" class="w-8 h-8 shrink-0" />
             <div class="min-w-0">
               <div class="text-sm text-[rgb(var(--color-text-secondary))] leading-tight">管理后台</div>
@@ -63,8 +95,21 @@ const AdminDashboardPage: Component = () => {
         </div>
       </header>
 
-      <div class="flex-1 min-h-0 flex overflow-hidden">
-        <aside class="shrink-0 w-[260px] border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-secondary))]">
+      {/* 小尺寸：展开时的遮罩，点击关闭 */}
+      <Show when={isSmallScreen() && isNavOpen()}>
+        <div
+          class="fixed inset-0 z-40 bg-black/20 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsNavOpen(false)}
+        />
+      </Show>
+
+      {/* 小尺寸：浮层侧栏 */}
+      <Show when={isSmallScreen() && isNavOpen()}>
+        <aside
+          class="fixed left-0 top-0 bottom-0 z-50 w-[260px] border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-secondary))] shadow-xl animate-fade-in"
+          role="dialog"
+          aria-label="功能菜单"
+        >
           <div class="px-4 py-4">
             <div class="text-xs text-[rgb(var(--color-text-tertiary))] mb-2">功能</div>
             <nav class="space-y-1">
@@ -74,6 +119,7 @@ const AdminDashboardPage: Component = () => {
                     type="button"
                     onClick={(e) => {
                       setSection(item.id);
+                      setIsNavOpen(false);
                       e.currentTarget.blur();
                     }}
                     class={`
@@ -98,6 +144,46 @@ const AdminDashboardPage: Component = () => {
             </nav>
           </div>
         </aside>
+      </Show>
+
+      <div class="flex-1 min-h-0 flex overflow-hidden">
+        {/* 宽尺寸：常驻侧栏 */}
+        <Show when={!isSmallScreen()}>
+          <aside class="shrink-0 w-[260px] border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-secondary))]">
+            <div class="px-4 py-4">
+              <div class="text-xs text-[rgb(var(--color-text-tertiary))] mb-2">功能</div>
+              <nav class="space-y-1">
+                <For each={navItems()}>
+                  {(item) => (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        setSection(item.id);
+                        e.currentTarget.blur();
+                      }}
+                      class={`
+                        w-full px-3 py-2 rounded-xl
+                        flex items-center gap-3
+                        text-sm
+                        transition-all duration-150 ease
+                        focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-inset
+                        ${section() === item.id
+                          ? 'bg-[rgb(var(--color-bg-tertiary))] text-[rgb(var(--color-text-primary))]'
+                          : 'bg-transparent text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] hover:text-[rgb(var(--color-text-primary))]'}
+                      `}
+                      aria-current={section() === item.id ? 'page' : undefined}
+                    >
+                      <div class="w-8 h-8 rounded-lg bg-white/60 backdrop-blur-sm border border-white/30 flex items-center justify-center shrink-0">
+                        <Dynamic component={item.icon} class="w-4 h-4" />
+                      </div>
+                      <span class="truncate">{item.label}</span>
+                    </button>
+                  )}
+                </For>
+              </nav>
+            </div>
+          </aside>
+        </Show>
 
         <main class="flex-1 min-w-0 min-h-0 overflow-y-auto">
           <div class="max-w-[1100px] mx-auto px-4 md:px-8 py-6">

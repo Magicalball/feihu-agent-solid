@@ -9,6 +9,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.1',
+    date: '2026-03-09',
+    entries: [
+      '用户系统全量升级',
+    ],
+  },
+  {
     version: '0.1.0',
     date: '2026-03-06',
     entries: [

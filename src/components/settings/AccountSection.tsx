@@ -16,13 +16,12 @@ const AccountSection: Component<AccountSectionProps> = (props) => {
   const [isEditingName, setIsEditingName] = createSignal(false);
   const [nameDraft, setNameDraft] = createSignal('');
 
-  const displayName = () =>
-    props.profile
-      ? (props.profile.nickname?.trim() || props.profile.username?.trim() || DISPLAY_NAME_PLACEHOLDER)
-      : DISPLAY_NAME_PLACEHOLDER;
+  /** 用于展示和编辑的昵称（仅 nickname，不含 username 回退） */
+  const nicknameDisplay = () =>
+    props.profile?.nickname?.trim() ?? '';
 
   const startEdit = () => {
-    setNameDraft(displayName() === DISPLAY_NAME_PLACEHOLDER ? '' : (props.profile?.nickname ?? props.profile?.username ?? ''));
+    setNameDraft(nicknameDisplay() || '');
     setIsEditingName(true);
   };
 
@@ -82,6 +81,7 @@ const AccountSection: Component<AccountSectionProps> = (props) => {
               />
             </Show>
             <div class="flex-1 min-w-0">
+              <div class="text-xs text-[rgb(var(--color-text-tertiary))] mb-1">昵称</div>
               <Show
                 when={!isEditingName()}
                 fallback={
@@ -116,21 +116,22 @@ const AccountSection: Component<AccountSectionProps> = (props) => {
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-sm font-medium text-[rgb(var(--color-text-primary))] truncate">
-                    {displayName()}
+                    {nicknameDisplay() || DISPLAY_NAME_PLACEHOLDER}
                   </span>
                   <button
                     type="button"
                     onClick={startEdit}
                     class="shrink-0 px-2 py-1 text-xs rounded border border-[rgb(var(--color-border-subtle))] text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
                   >
-                    修改名称
+                    修改
                   </button>
                 </div>
               </Show>
             </div>
           </div>
-          <div class="text-xs text-[rgb(var(--color-text-secondary))]">
-            {props.profile!.email}
+          <div class="space-y-1.5 border-t border-[rgb(var(--color-border-subtle))] pt-3 text-sm text-[rgb(var(--color-text-secondary))]">
+            <div>UID：{props.profile!.username}</div>
+            <div>邮箱：{props.profile!.email}</div>
           </div>
         </div>
       </Show>

@@ -5,6 +5,7 @@ import WelcomeScreen from './components/WelcomeScreen';
 import ChatScreen from './components/ChatScreen';
 import LoginPage from './components/LoginPage';
 import ToastContainer from './components/Toast';
+import GlobalNoticeModal from './components/GlobalNoticeModal';
 import ShareViewPage from './components/ShareViewPage';
 import { getOrCreateUserId } from './services/userService';
 import { hasStarted, getAccessToken, getStoredProfile, checkAuth, clearAuthStorage } from './services/authService';
@@ -12,6 +13,8 @@ import { isFromWechatWork, getWechatWorkCodeFromUrl } from './utils/wechatWork';
 import AdminDashboardPage from './components/AdminDashboardPage';
 import { ensureAdminAccess } from './services/adminAccess';
 import { getShareTokenFromPath, getCurrentPath, isSharePath } from './services/navigation';
+import { POST_LOGIN_NOTICE } from './constants/globalNotice';
+import { showGlobalNotice } from './stores/globalNoticeStore';
 
 const App: Component = () => {
   const [shareToken, setShareToken] = createSignal<string | null>(null);
@@ -52,6 +55,8 @@ const App: Component = () => {
           clearAuthStorage();
           setUserProfile(null);
           showLogin();
+        } else if (POST_LOGIN_NOTICE?.mode === 'urgent') {
+          showGlobalNotice(POST_LOGIN_NOTICE);
         }
       });
       return;
@@ -86,6 +91,7 @@ const App: Component = () => {
         {(token) => <ShareViewPage token={token()} />}
       </Show>
       <ToastContainer />
+      <GlobalNoticeModal />
     </>
   );
 };

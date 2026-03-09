@@ -68,3 +68,11 @@ export const getSessionMessagesKey = (sessionId: string): string => {
 /** 存储版本号 */
 export const STORAGE_VERSION = '1.0';
 
+/**
+ * 全局通知「我已知晓」已关闭的标记（普通通知模式：关闭后刷新也不再显示）
+ * @param noticeId 通知唯一 id，与 showGlobalNotice 传入的 id 一致
+ */
+export const getGlobalNoticeDismissedKey = (noticeId: string): string => {
+  return `agent_global_notice_dismissed_${noticeId}`;
+};
+
