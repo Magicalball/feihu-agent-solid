@@ -8,7 +8,7 @@ import type {
   FileInput,
   TextChunkEvent
 } from '../types/workflow';
-import { addOrUpdateAssistantMessage, addAssistantPlaceholder, finishStreamingMessage, getCurrentMessages, removeLastMessageIfPlaceholder, STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
+import { addOrUpdateAssistantMessage, addAssistantPlaceholder, finishStreamingMessage, getCurrentMessages, getMessagesForSession, removeLastMessageIfPlaceholder, STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 
 /**
  * 构建 workflow 请求的 inputs 对象
@@ -204,11 +204,12 @@ export const getWorkflowRunResult = async (
   return await response.json();
 };
 
-// 执行 Workflow（流式模式）
+// 执行 Workflow（流式模式）。sessionId 用于多会话并行时写入正确会话。
 export const runWorkflowStreaming = async (
   request: WorkflowRunRequest,
   onEvent?: (event: WorkflowEventData) => void,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  sessionId?: string | null
 ): Promise<void> => {
   const apiUrl = getAgentApiUrl();
   const response = await fetch(`${apiUrl}/workflows/run`, {
@@ -234,8 +235,10 @@ export const runWorkflowStreaming = async (
   const decoder = new TextDecoder();
   let buffer = '';
 
+  const getMsgs = () => (sessionId != null ? getMessagesForSession(sessionId) : getCurrentMessages());
+
   // run 成功、尚未有流式输出前：先显示 bot 头像 +「正在处理任务...」
-  addAssistantPlaceholder();
+  addAssistantPlaceholder(sessionId);
 
   // 维护深度思考模式状态（用于处理跨 chunk 的标签）
   let isInReasoningMode = false;  // 当前是否在深度思考模式中
@@ -253,7 +256,7 @@ export const runWorkflowStreaming = async (
       const { done, value } = await reader.read();
       
       if (done) {
-        finishStreamingMessage();
+        finishStreamingMessage(sessionId);
         break;
       }
 
@@ -297,86 +300,77 @@ export const runWorkflowStreaming = async (
               
               // 同时处理 text（正常内容）和 reasoningContent（深度思考内容，只包含新增部分）
               addOrUpdateAssistantMessage(
-                parsed.text,              // 正常内容
-                reasoningContent,          // 深度思考内容（只包含新增部分 + API 字段）
-                true                      // isStreaming
+                parsed.text,
+                reasoningContent,
+                true,
+                sessionId
               );
-            } 
+            }
             // 处理 node_finished：本轮输出结束，结束当前输出框并新开「正在处理任务...」
             else if (data.event === 'node_finished') {
               const nodeData = data as NodeFinishedEvent;
               if (nodeData.data.status === 'failed' && nodeData.data.error) {
                 console.warn(`节点 ${nodeData.data.node_id} 执行失败:`, nodeData.data.error);
               }
-              const msgs = getCurrentMessages();
+              const msgs = getMsgs();
               const last = msgs[msgs.length - 1];
               const hasRealContent = last?.role === 'assistant' && last.content !== STREAMING_PLACEHOLDER_TEXT && (last.content?.trim()?.length ?? 0) > 0;
               if (hasRealContent) {
-                finishStreamingMessage();
-                addAssistantPlaceholder();
+                finishStreamingMessage(sessionId);
+                addAssistantPlaceholder(sessionId);
               }
             }
             // 处理 node_started：新节点开始，若上一轮已有内容则结束当前输出框并新开「正在处理任务...」
             else if (data.event === 'node_started') {
-              const msgs = getCurrentMessages();
+              const msgs = getMsgs();
               const last = msgs[msgs.length - 1];
               const hasRealContent = last?.role === 'assistant' && last.content !== STREAMING_PLACEHOLDER_TEXT && (last.content?.trim()?.length ?? 0) > 0;
               if (hasRealContent) {
-                finishStreamingMessage();
-                addAssistantPlaceholder();
+                finishStreamingMessage(sessionId);
+                addAssistantPlaceholder(sessionId);
               }
             }
             // 处理 workflow_finished 事件
             else if (data.event === 'workflow_finished') {
               const finishedData = data as WorkflowFinishedEvent;
-              
-              // 先结束流式状态，再移除若仍为占位的气泡（workflow 结束时不再展示「请稍等，正在处理任务...」）
-              finishStreamingMessage();
-              removeLastMessageIfPlaceholder();
 
-              // 处理错误情况
+              finishStreamingMessage(sessionId);
+              removeLastMessageIfPlaceholder(sessionId);
+
               if (finishedData.data.status === 'failed') {
                 const errorMsg = finishedData.data.error || 'Workflow 执行失败';
-                addOrUpdateAssistantMessage(`❌ 错误：${errorMsg}`, '', false);
-              }
-              // 如果成功但没有收到 text_chunk，尝试从 outputs 中提取结果
-              else if (finishedData.data.status === 'succeeded') {
+                addOrUpdateAssistantMessage(`❌ 错误：${errorMsg}`, '', false, sessionId);
+              } else if (finishedData.data.status === 'succeeded') {
                 const outputs = finishedData.data.outputs;
-                
-                // 检查是否已经有流式消息（说明收到了 text_chunk）
-                const currentMessages = getCurrentMessages();
-                const lastMessage = currentMessages[currentMessages.length - 1];
-                const hasStreamingContent = lastMessage && 
-                                          lastMessage.role === 'assistant' && 
-                                          lastMessage.content.trim().length > 0;
-                
-                // 如果没有流式内容，尝试从 outputs 中提取
+                const sessionMsgs = getMsgs();
+                const lastMessage = sessionMsgs[sessionMsgs.length - 1];
+                const hasStreamingContent = lastMessage &&
+                  lastMessage.role === 'assistant' &&
+                  (lastMessage.content?.trim()?.length ?? 0) > 0;
+
                 if (!hasStreamingContent && outputs && Object.keys(outputs).length > 0) {
                   const resultText = extractResultFromOutputs(outputs);
                   if (resultText) {
-                    addOrUpdateAssistantMessage(resultText, '', false);
+                    addOrUpdateAssistantMessage(resultText, '', false, sessionId);
                   } else {
-                    // 如果无法提取，显示完整的 outputs（JSON 格式）
                     addOrUpdateAssistantMessage(
                       `结果：\n\`\`\`json\n${JSON.stringify(outputs, null, 2)}\n\`\`\``,
                       '',
-                      false
+                      false,
+                      sessionId
                     );
                   }
-                }
-                // 如果仍然没有内容，使用 GET API 作为备用方案
-                else if (!hasStreamingContent) {
+                } else if (!hasStreamingContent) {
                   try {
                     const result = await getWorkflowRunResult(finishedData.workflow_run_id);
                     if (result.outputs && Object.keys(result.outputs).length > 0) {
                       const resultText = extractResultFromOutputs(result.outputs);
                       if (resultText) {
-                        addOrUpdateAssistantMessage(resultText, '', false);
+                        addOrUpdateAssistantMessage(resultText, '', false, sessionId);
                       }
                     }
                   } catch (error) {
                     console.error('获取 workflow 结果失败:', error);
-                    // 不抛出错误，避免影响用户体验
                   }
                 }
               }
@@ -391,11 +385,10 @@ export const runWorkflowStreaming = async (
       }
     }
   } catch (error) {
-    // 如果是取消操作，不需要抛出错误
     if (abortSignal?.aborted) {
       return;
     }
-    finishStreamingMessage();
+    finishStreamingMessage(sessionId);
     throw error;
   } finally {
     // 移除：不再在 finally 中发送缓冲区内容

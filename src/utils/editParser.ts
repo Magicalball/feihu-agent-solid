@@ -89,6 +89,47 @@ export function extractEditBlocks(content: string): ParseEditResult {
   return { processedContent, editBlocks };
 }
 
+/** 占位符格式：与 extractEditBlocks 中一致，供表格内 edit 检测与单元格匹配使用 */
+export const EDIT_PLACEHOLDER_PATTERN = /\x00EDIT(\d+)\x00/;
+
+/**
+ * 检测 processedContent 中是否存在「表格块内包含 edit 占位符」的场景
+ * 用于决定是否走「表格内 edit」渲染策略（先识别表格再在单元格内渲染 EditBlock）
+ * @param processedContent 已执行 extractEditBlocks 后的内容（含 \x00EDITn\x00）
+ */
+export function hasTableBlockWithPlaceholder(processedContent: string): boolean {
+  const tableBlockRegex = /(?:^\|.*\|\s*\n?)+/gm;
+  let match: RegExpExecArray | null;
+  while ((match = tableBlockRegex.exec(processedContent)) !== null) {
+    if (EDIT_PLACEHOLDER_PATTERN.test(match[0])) return true;
+  }
+  return false;
+}
+
+/**
+ * 从 processedContent 中提取第一个「包含 edit 占位符」的表格块，并返回其前/后内容
+ * 仅当 hasTableBlockWithPlaceholder 为 true 时调用
+ */
+export function splitTableBlockWithPlaceholder(processedContent: string): {
+  before: string;
+  tableBlock: string;
+  after: string;
+} | null {
+  const tableBlockRegex = /(?:^\|.*\|\s*\n?)+/gm;
+  let match: RegExpExecArray | null;
+  while ((match = tableBlockRegex.exec(processedContent)) !== null) {
+    const block = match[0];
+    if (EDIT_PLACEHOLDER_PATTERN.test(block)) {
+      return {
+        before: processedContent.slice(0, match.index),
+        tableBlock: block,
+        after: processedContent.slice(match.index + block.length),
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * 检测是否包含未完成的 edit 标签
  * 用于流式处理时判断是否正在接收 edit 块

@@ -3,14 +3,14 @@ import { createSignal, createEffect, createMemo, For, Show, on, onCleanup } from
 import { Dynamic } from 'solid-js/web';
 import FileUploadMenu from './FileUploadMenu';
 import { runWorkflowStreaming, buildWorkflowInputs } from '../services/workflowService';
-import { addUserMessage, isSending, setIsSending, setSendingSessionId, finishStreamingMessage, replacePlaceholderWithCancelled, clearCurrentAgent } from '../stores/chatStore';
+import { addUserMessage, isSending, markSessionSending, unmarkSessionSending, finishStreamingMessage, replacePlaceholderWithCancelled, clearCurrentAgent } from '../stores/chatStore';
 import { selectedAgent, clearSelectedAgent } from '../stores/agentStore';
 import { updateCurrentSessionAgentId, currentSessionId } from '../stores/sessionStore';
 import { uploadedFiles, clearFiles, removeFileAt, setUploadedFiles, uploadingFile } from '../stores/fileStore';
 import { getTextInputVariable, getFileVariableName } from '../stores/appConfigStore';
 import { getOrCreateUserId } from '../services/userService';
 import { showToast } from '../stores/toastStore';
-import { syncCurrentSessionMessages } from '../stores/sessionStore';
+import { syncSessionMessages } from '../stores/sessionStore';
 import { MAX_INPUT_LENGTH } from '../constants';
 import {
   TOAST_CANCELLED,
@@ -35,8 +35,8 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   const [input, setInput] = createSignal('');
   const [textareaRef, setTextareaRef] = createSignal<HTMLTextAreaElement>();
   
-  // AbortController 用于取消进行中的请求
-  const [abortController, setAbortController] = createSignal<AbortController | null>(null);
+  /** 按会话保存 AbortController，支持多会话并行生成时分别取消 */
+  const abortControllerMap = new Map<string, AbortController>();
 
   // 计算剩余字数
   const remainingChars = createMemo(() => MAX_INPUT_LENGTH - input().length);
@@ -110,71 +110,67 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       }
     }
 
-    // 创建新的 AbortController 用于取消操作
-    const controller = new AbortController();
-    setAbortController(controller);
+    const sid = currentSessionId();
+    if (!sid) return;
 
-    setIsSending(true);
-    setSendingSessionId(currentSessionId());
+    const controller = new AbortController();
+    abortControllerMap.set(sid, controller);
+    markSessionSending(sid);
+
     const fileNames = filesSnapshot.map((f) => getFileChipText(f));
     addUserMessage(content, fileNames.length > 0 ? fileNames : undefined);
     setInput('');
 
     try {
-      // 使用 service 层构建 inputs（业务数据拼装逻辑下沉）
       const inputs = buildWorkflowInputs(
         content,
         textVar,
         filesSnapshot,
         fileVariableName()
       );
-
-      // 使用统一的用户 ID
       const userId = getOrCreateUserId();
 
-      const workflowPromise = runWorkflowStreaming({
-        inputs,
-        user: userId,
-        response_mode: 'streaming',
-      }, undefined, controller.signal);
-      
-      // 发送开始后清空文件展示
+      await runWorkflowStreaming(
+        {
+          inputs,
+          user: userId,
+          response_mode: 'streaming',
+        },
+        undefined,
+        controller.signal,
+        sid
+      );
+
       clearFiles();
-      
-      await workflowPromise;
-      
-      // 响应成功后，同步当前会话消息到本地存储（游客模式）
-      syncCurrentSessionMessages().catch((err) => {
-        console.warn('会话本地同步失败:', err);
-      });
+      await syncSessionMessages(sid);
     } catch (error) {
-      // 检查是否为用户取消操作
       if (controller.signal.aborted) {
-        // 取消操作，不显示错误提示
         return;
       }
       console.error('发送失败:', error);
       showToast(TOAST_SEND_FAILED, 'error', 4000);
-      // 恢复文件列表，方便用户重试（只恢复本次发送前的快照）
       if (filesSnapshot.length > 0) {
         setUploadedFiles(filesSnapshot);
       }
     } finally {
-      setIsSending(false);
-      setSendingSessionId(null);
-      setAbortController(null);
+      unmarkSessionSending(sid);
+      abortControllerMap.delete(sid);
+      syncSessionMessages(sid).catch((err) => {
+        console.warn('会话消息同步失败:', err);
+      });
     }
   };
 
   const handleCancel = () => {
-    const controller = abortController();
+    const sid = currentSessionId();
+    if (!sid) return;
+    const controller = abortControllerMap.get(sid);
     if (controller) {
       controller.abort();
-      replacePlaceholderWithCancelled(STREAMING_CANCELLED_TEXT);
-      finishStreamingMessage();
-      setIsSending(false);
-      setSendingSessionId(null);
-      setAbortController(null);
+      replacePlaceholderWithCancelled(STREAMING_CANCELLED_TEXT, sid);
+      finishStreamingMessage(sid);
+      unmarkSessionSending(sid);
+      abortControllerMap.delete(sid);
       showToast(TOAST_CANCELLED, 'info', 2000);
     }
   };
@@ -190,12 +186,9 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     }
   };
 
-  // 组件卸载时清理进行中的请求
   onCleanup(() => {
-    const controller = abortController();
-    if (controller) {
-      controller.abort();
-    }
+    abortControllerMap.forEach((c) => c.abort());
+    abortControllerMap.clear();
   });
 
   return (

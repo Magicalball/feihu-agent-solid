@@ -1,7 +1,14 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, Show, For } from 'solid-js';
 import { AI_CONTENT_DISCLAIMER } from '../constants/copy';
-import { extractEditBlocks, hasIncompleteEditTag } from '../utils/editParser';
+import {
+  extractEditBlocks,
+  hasIncompleteEditTag,
+  hasTableBlockWithPlaceholder,
+  splitTableBlockWithPlaceholder,
+  EDIT_PLACEHOLDER_PATTERN,
+  type EditBlockData,
+} from '../utils/editParser';
 import EditBlock from './EditBlock';
 
 interface MarkdownRendererProps {
@@ -235,6 +242,103 @@ const ReasoningBlock: Component<ReasoningBlockProps> = (props) => {
   );
 };
 
+// 表格内 edit：先识别表格结构，再在单元格内渲染 EditBlock（不破坏原有块级 edit 策略）
+interface TableWithEditBlocksProps {
+  tableBlock: string;
+  editBlocks: EditBlockData[];
+}
+
+const TableWithEditBlocks: Component<TableWithEditBlocksProps> = (props) => {
+  const parsed = createMemo(() => {
+    const lines = props.tableBlock.trimEnd().split('\n').map((l) => l.trim());
+    if (lines.length < 2) return null;
+    const headerLine = lines[0];
+    const alignLine = lines[1];
+    const isTableRow = (line: string) => /^\|.*\|\s*$/.test(line);
+    const isAlignLine = (line: string) => /^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(line);
+    if (!isTableRow(headerLine) || !isAlignLine(alignLine)) return null;
+    const splitRow = (line: string) =>
+      line.trim().slice(1, -1).split('|').map((c) => c.trim());
+    const headerCells = splitRow(headerLine);
+    const alignCells = splitRow(alignLine);
+    const dataLines = lines.slice(2).filter(isTableRow);
+    if (dataLines.length === 0) return null;
+    const getAlignClass = (index: number) => {
+      const spec = (alignCells[index] ?? '').trim();
+      const hasLeft = spec.startsWith(':');
+      const hasRight = spec.endsWith(':');
+      if (hasLeft && hasRight) return 'text-center';
+      if (hasRight) return 'text-right';
+      return 'text-left';
+    };
+    return { headerCells, alignCells, dataLines, splitRow, getAlignClass };
+  });
+
+  if (parsed() === null) {
+    return <div class="my-2" innerHTML={renderMarkdownToHtml(props.tableBlock)} />;
+  }
+
+  const { headerCells, dataLines, splitRow, getAlignClass } = parsed()!;
+  const cellClass = (idx: number) =>
+    `px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)} align-top`;
+
+  return (
+    <div class="overflow-x-auto my-2">
+      <table class="w-full text-xs sm:text-sm border-collapse border border-[rgb(var(--color-border-subtle))]">
+        <thead>
+          <tr class="bg-[rgb(var(--color-bg-tertiary))]">
+            <For each={headerCells}>
+              {(cell, idx) => (
+                <th class={cellClass(idx())} innerHTML={renderMarkdownToHtml(cell)} />
+              )}
+            </For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={dataLines}>
+            {(line) => {
+              const cells = splitRow(line);
+              return (
+                <tr>
+                  <For each={headerCells}>
+                    {(_, idx) => {
+                      const cell = cells[idx()] ?? '';
+                      const placeholderMatch = cell.match(/^\s*\x00EDIT(\d+)\x00\s*$/);
+                      if (placeholderMatch != null) {
+                        const blockIndex = parseInt(placeholderMatch[1]);
+                        const block =
+                          blockIndex >= 0 && blockIndex < props.editBlocks.length
+                            ? props.editBlocks[blockIndex]
+                            : null;
+                        return (
+                          <td class={cellClass(idx())}>
+                            {block ? (
+                              <EditBlock
+                                context={block.context}
+                                result={block.result}
+                                description={block.description}
+                              />
+                            ) : (
+                              <span class="text-[rgb(var(--color-text-tertiary))]">—</span>
+                            )}
+                          </td>
+                        );
+                      }
+                      return (
+                        <td class={cellClass(idx())} innerHTML={renderMarkdownToHtml(cell)} />
+                      );
+                    }}
+                  </For>
+                </tr>
+              );
+            }}
+          </For>
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
 // Markdown 渲染器
 const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
   const [isReasoningExpanded, setIsReasoningExpanded] = createSignal(false);
@@ -253,37 +357,59 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
     return hasIncompleteEditTag(props.content);
   });
 
-  // 将内容分割为片段（HTML 和 edit 块）
+  // 将内容分割为片段（HTML、edit 块、或「表格内 edit」）
   const contentSegments = createMemo(() => {
     const { processedContent, editBlocks } = editParseResult();
-    const segments: Array<{ type: 'html' | 'edit'; content?: string; blockIndex?: number }> = [];
-    
+    const segments: Array<
+      { type: 'html' | 'edit' | 'table-with-edit'; content?: string; tableBlock?: string; blockIndex?: number }
+    > = [];
+
     if (editBlocks.length === 0) {
-      // 没有 edit 块，直接返回整个内容（如果内容不为空）
       if (processedContent.trim()) {
         return [{ type: 'html' as const, content: processedContent }];
       }
       return [];
     }
-    
-    // 按占位符分割内容
+
+    // 策略：若存在「表格块内包含 edit 占位符」，先拆出该表格，再处理前后与表格后余下内容
+    const tableSplit = hasTableBlockWithPlaceholder(processedContent)
+      ? splitTableBlockWithPlaceholder(processedContent)
+      : null;
+
+    if (tableSplit) {
+      if (tableSplit.before.trim()) {
+        segments.push({ type: 'html', content: tableSplit.before });
+      }
+      segments.push({ type: 'table-with-edit', tableBlock: tableSplit.tableBlock });
+      // 表格后的内容仍可能含占位符，按原有逻辑按占位符拆分为 html / edit
+      const afterParts = tableSplit.after.split(/(\x00EDIT\d+\x00)/);
+      afterParts.forEach((part) => {
+        const match = part.match(/\x00EDIT(\d+)\x00/);
+        if (match) {
+          const blockIndex = parseInt(match[1]);
+          if (blockIndex >= 0 && blockIndex < editBlocks.length) {
+            segments.push({ type: 'edit', blockIndex });
+          }
+        } else if (part.trim()) {
+          segments.push({ type: 'html', content: part });
+        }
+      });
+      return segments;
+    }
+
+    // 原有策略：按占位符分割
     const parts = processedContent.split(/(\x00EDIT\d+\x00)/);
-    
     parts.forEach((part) => {
       const match = part.match(/\x00EDIT(\d+)\x00/);
       if (match) {
-        // 这是 edit 块占位符
         const blockIndex = parseInt(match[1]);
-        // 验证 blockIndex 是否有效
         if (blockIndex >= 0 && blockIndex < editBlocks.length) {
           segments.push({ type: 'edit', blockIndex });
         }
       } else if (part.trim()) {
-        // 这是普通内容
         segments.push({ type: 'html', content: part });
       }
     });
-    
     return segments;
   });
 
@@ -328,23 +454,29 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
       {/* 渲染内容片段 */}
       <For each={contentSegments()}>
         {(segment) => (
-          <Show
-            when={segment.type === 'edit' && segment.blockIndex !== undefined}
-            fallback={
-              segment.content ? renderHtmlSegment(segment.content) : null
-            }
-          >
-            {(() => {
-              const block = editParseResult().editBlocks[segment.blockIndex!];
-              return (
-                <EditBlock
-                  context={block.context}
-                  result={block.result}
-                  description={block.description}
-                />
-              );
-            })()}
-          </Show>
+          <>
+            <Show when={segment.type === 'table-with-edit' && segment.tableBlock}>
+              <TableWithEditBlocks
+                tableBlock={segment.tableBlock!}
+                editBlocks={editParseResult().editBlocks}
+              />
+            </Show>
+            <Show when={segment.type === 'edit' && segment.blockIndex !== undefined}>
+              {(() => {
+                const block = editParseResult().editBlocks[segment.blockIndex!];
+                return (
+                  <EditBlock
+                    context={block.context}
+                    result={block.result}
+                    description={block.description}
+                  />
+                );
+              })()}
+            </Show>
+            <Show when={segment.type === 'html' && segment.content}>
+              {renderHtmlSegment(segment.content!)}
+            </Show>
+          </>
         )}
       </For>
     </div>

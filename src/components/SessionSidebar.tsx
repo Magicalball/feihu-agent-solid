@@ -18,7 +18,7 @@ import {
   TOAST_SESSION_NAME_EMPTY,
 } from '../constants/copy';
 import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isSessionLoading, clearSessionState } from '../stores/sessionStore';
-import { sendingSessionId } from '../stores/chatStore';
+import { isSessionSending } from '../stores/chatStore';
 import { showToast } from '../stores/toastStore';
 import { selectedAgent } from '../stores/agentStore';
 import { showLogin, userProfile, setUserProfile } from '../stores/appStore';
@@ -65,7 +65,7 @@ interface SessionItemProps {
 }
 
 const SessionItem: Component<SessionItemProps> = (props) => {
-  const isTaskOngoing = () => props.session.id === sendingSessionId();
+  const isTaskOngoing = () => isSessionSending(props.session.id);
   const [animIndex, setAnimIndex] = createSignal(0);
   createEffect(() => {
     if (!isTaskOngoing()) return;

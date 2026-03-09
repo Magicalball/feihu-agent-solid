@@ -23,7 +23,16 @@ import {
   getSessionsStorageKey,
 } from '../constants/storage';
 import type { Message } from '../types/message';
-import { loadSessionMessages, getCurrentMessages, clearCurrentAgent } from './chatStore';
+import {
+  loadSessionMessages,
+  getCurrentMessages,
+  getMessagesForSession,
+  clearCurrentAgent,
+  setDisplaySessionId,
+  snapshotDisplayToBackground,
+  popBackgroundBuffer,
+  isSessionSending,
+} from './chatStore';
 import { clearSelectedAgent, selectAgent } from './agentStore';
 import {
   TOAST_NEW_SESSION_CREATED,
@@ -96,6 +105,7 @@ export const [isSessionLoading, setIsSessionLoading] = createSignal(false);
 export const clearSessionState = (): void => {
   setSessions([]);
   setCurrentSessionId(null);
+  setDisplaySessionId(null);
   guestMessagesMap = {};
 };
 
@@ -121,6 +131,7 @@ export const initializeSessions = async (): Promise<void> => {
         activeSessionId = loadedSessions.length > 0 ? loadedSessions[0].id : '';
       }
       setCurrentSessionId(activeSessionId || null);
+      setDisplaySessionId(activeSessionId || null);
       setCurrentConversationIdToStorage(profile.id, activeSessionId || null);
 
       if (loadedSessions.length === 0) {
@@ -150,6 +161,7 @@ export const initializeSessions = async (): Promise<void> => {
     const defaultSession = createGuestSessionInMemory('默认会话');
     setSessions([defaultSession]);
     setCurrentSessionId(defaultSession.id);
+    setDisplaySessionId(defaultSession.id);
     loadSessionMessages([]);
     clearSelectedAgent();
     clearCurrentAgent();
@@ -214,18 +226,27 @@ const performSessionSwitch = async (sessionId: string): Promise<void> => {
   if (!session) {
     throw new Error(`会话 ${sessionId} 不存在`);
   }
+
+  const previousSessionId = currentSessionId();
   await saveCurrentSessionMessages();
 
+  if (previousSessionId && isSessionSending(previousSessionId)) {
+    snapshotDisplayToBackground(previousSessionId);
+  }
+
   setCurrentSessionId(sessionId);
+  setDisplaySessionId(sessionId);
   const profile = userProfile();
   if (profile) {
     setCurrentConversationIdToStorage(profile.id, sessionId);
   }
 
-  const messages = isGuestMode()
+  const buffer = popBackgroundBuffer(sessionId);
+  const messages = buffer ?? (isGuestMode()
     ? (guestMessagesMap[sessionId] ?? [])
-    : fetchSessionHistoryFromService(sessionId);
+    : fetchSessionHistoryFromService(sessionId));
   loadSessionMessages(messages);
+
   if (session.currentAgentId) {
     void selectAgent(session.currentAgentId);
   } else {
@@ -357,11 +378,29 @@ const saveCurrentSessionMessages = async (): Promise<void> => {
  */
 export const syncCurrentSessionMessages = async (): Promise<void> => {
   await saveCurrentSessionMessages();
-  
-  // 同步到服务端（登录模式，未来实现）
-  // if (!isGuestMode()) {
-  //   await syncSessionMessagesToServer(...);
-  // }
+};
+
+/**
+ * 同步指定会话的消息到存储（用于后台流式结束后持久化该会话的消息）
+ */
+export const syncSessionMessages = async (sessionId: string): Promise<void> => {
+  try {
+    const messages = getMessagesForSession(sessionId);
+    if (isGuestMode()) {
+      guestMessagesMap[sessionId] = messages;
+    } else {
+      saveSessionMessagesToService(sessionId, messages, undefined);
+    }
+    const sessionIndex = sessions.findIndex(s => s.id === sessionId);
+    if (sessionIndex !== -1) {
+      setSessions(sessionIndex, {
+        messageCount: messages.length,
+        updatedAt: Date.now(),
+      });
+    }
+  } catch (error) {
+    console.warn('保存会话消息失败:', error);
+  }
 };
 
 /**
