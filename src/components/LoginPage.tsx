@@ -1,7 +1,7 @@
 /**
  * 独立登录/注册页。仅负责 UI 与用户输入；
  * 认证与跳转由 authService、appStore 完成。
- * 企业微信内打开时：进入登录页后走企业微信鉴权分支（有 code 换 token，无 code 跳转授权），可切回账号密码登录。
+ * 企业微信内打开时：进入登录页后走企业微信鉴权分支（有 code 换 token，无 code 跳转授权），可切回邮箱密码登录。
  */
 import type { Component } from 'solid-js';
 import { createSignal, Show, onMount } from 'solid-js';
@@ -51,7 +51,7 @@ const LoginPage: Component = () => {
   const [changePwdError, setChangePwdError] = createSignal<string | null>(null);
   const [changePwdLoading, setChangePwdLoading] = createSignal(false);
 
-  // 企业微信鉴权分支：为 true 时展示账号密码表单，否则在企业微信内展示鉴权中/跳转
+  // 企业微信鉴权分支：为 true 时展示邮箱密码表单，否则在企业微信内展示鉴权中/跳转
   const [showAccountForm, setShowAccountForm] = createSignal(false);
   const [wechatLoading, setWechatLoading] = createSignal(false);
   const [wechatError, setWechatError] = createSignal<string | null>(null);
@@ -119,20 +119,20 @@ const LoginPage: Component = () => {
   const handleLogin = async (e: Event) => {
     e.preventDefault();
     clearFormState();
-    const u = username().trim();
+    const em = email().trim();
     const p = password();
-    if (!u || !p) {
-      setError('请输入用户名和密码');
+    if (!em || !p) {
+      setError('请输入邮箱和密码');
       return;
     }
-    const pwdErr = validatePassword(p, u);
+    const pwdErr = validatePassword(p, em);
     if (pwdErr) {
       setError(pwdErr);
       return;
     }
     setLoading(true);
     try {
-      const user = await login({ username: u, password: p } as LoginCredentials);
+      const user = await login({ email: em, password: p });
       setUserProfile(user);
       setHasStarted();
       if (user.mustChangePassword) {
@@ -256,8 +256,8 @@ const LoginPage: Component = () => {
       setChangePwdError('两次输入的新密码不一致');
       return;
     }
-    const username = (userProfile()?.username ?? '').trim();
-    const pwdErr = validatePassword(newP, username);
+    const userEmail = (userProfile()?.email ?? '').trim();
+    const pwdErr = validatePassword(newP, userEmail);
     if (pwdErr) {
       setChangePwdError(pwdErr);
       return;
@@ -306,7 +306,7 @@ const LoginPage: Component = () => {
                   class="w-full py-3 rounded-xl border border-[rgb(var(--color-border))] text-[rgb(var(--color-text-primary))] font-medium hover:bg-white/50 transition-colors"
                   onClick={() => setShowAccountForm(true)}
                 >
-                  使用账号密码登录
+                  使用邮箱密码登录
                 </button>
                 <button
                   type="button"
@@ -404,12 +404,12 @@ const LoginPage: Component = () => {
         >
           <form onSubmit={handleLogin} class="flex flex-col gap-4">
             <input
-              type="text"
-              placeholder="用户名或邮箱"
+              type="email"
+              placeholder="邮箱"
               class="w-full px-4 py-3 rounded-xl border border-white/40 bg-white/60 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-primary))]"
-              value={username()}
-              onInput={(e) => setUsername(e.currentTarget.value)}
-              autocomplete="username"
+              value={email()}
+              onInput={(e) => setEmail(e.currentTarget.value)}
+              autocomplete="email"
             />
             <input
               type="password"

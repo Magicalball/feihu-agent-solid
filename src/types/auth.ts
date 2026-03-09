@@ -15,7 +15,7 @@ export interface UserProfile {
 }
 
 export interface LoginCredentials {
-  username: string; // 支持用户名或邮箱
+  email: string; // 仅支持邮箱登录
   password: string;
 }
 

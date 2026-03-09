@@ -209,13 +209,14 @@ export async function checkAuth(): Promise<{
 
 /**
  * 登录：成功后保存 Token 与用户信息，返回用户信息。
- * 401 用户名或密码错误；403 账户锁定（抛出的 error 上带 code、data.lockedUntil）。
+ * 请求体 { email, password }，仅支持邮箱登录。
+ * 401 邮箱或密码错误；403 账户锁定（抛出的 error 上带 code、data.lockedUntil）。
  */
 export async function login(credentials: LoginCredentials): Promise<UserProfile> {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(credentials),
+    body: JSON.stringify({ email: credentials.email.trim(), password: credentials.password }),
   });
   const data = await parseResponse<LoginResponseData>(res);
   setTokens(data.accessToken, data.refreshToken);
@@ -284,11 +285,11 @@ export function isLoggedIn(): boolean {
   return !!getStoredAccessToken();
 }
 
-/** 密码策略校验：6～20 位、不能与用户名相同（与后端一致，用于前端提前提示） */
-export function validatePassword(password: string, username: string): string | null {
+/** 密码策略校验：6～20 位、不能与登录账号相同（identifier 登录时为邮箱，注册时为用户名） */
+export function validatePassword(password: string, identifier: string): string | null {
   if (password.length < 6) return '密码至少 6 位';
   if (password.length > 20) return '密码最多 20 位';
-  if (password.toLowerCase() === username.toLowerCase()) return '密码不能与用户名相同';
+  if (identifier && password.toLowerCase() === identifier.toLowerCase()) return '密码不能与登录账号相同';
   return null;
 }
 
