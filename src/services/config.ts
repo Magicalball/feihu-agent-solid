@@ -2,7 +2,8 @@ import { DEFAULT_API_BASE_URL } from '../constants';
 import { selectedAgent } from '../stores/agentStore';
 
 const isDev = import.meta.env.DEV;
-const devApiBase = 'http://localhost:2233/api';
+// 开发环境使用同源 /api 走 Vite 代理，避免跨域预检（OPTIONS）
+const devApiBase = '/api';
 export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   (isDev ? devApiBase : DEFAULT_API_BASE_URL);

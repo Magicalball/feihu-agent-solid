@@ -4,6 +4,7 @@ import { FiHome, FiFileText, FiSettings, FiMenu } from 'solid-icons/fi';
 import { Dynamic } from 'solid-js/web';
 import { showChat, userProfile } from '../stores/appStore';
 import { replacePath } from '../services/navigation';
+import AdminDocumentsSection from './admin/AdminDocumentsSection';
 
 const MEDIA_MD = '(min-width: 768px)';
 type AdminSection = 'overview' | 'documents' | 'settings';
@@ -200,17 +201,10 @@ const AdminDashboardPage: Component = () => {
               </div>
             </div>
 
-            <Show
-              when={section() === 'overview'}
-              fallback={
-                <div class="glass-sm rounded-2xl p-10 text-center">
-                  <h2 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">建设中</h2>
-                  <p class="text-sm text-[rgb(var(--color-text-secondary))]">
-                    该功能模块尚未接入后端接口与业务逻辑。
-                  </p>
-                </div>
-              }
-            >
+            <Show when={section() === 'documents'}>
+              <AdminDocumentsSection />
+            </Show>
+            <Show when={section() === 'overview'}>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="glass-sm rounded-2xl p-5">
                   <div class="text-sm text-[rgb(var(--color-text-secondary))]">模块状态</div>
@@ -227,6 +221,14 @@ const AdminDashboardPage: Component = () => {
                   <div class="mt-2 text-2xl font-semibold text-[rgb(var(--color-text-primary))]">接 API</div>
                   <div class="mt-2 text-sm text-[rgb(var(--color-text-tertiary))]">按模块逐步接入</div>
                 </div>
+              </div>
+            </Show>
+            <Show when={section() !== 'overview' && section() !== 'documents'}>
+              <div class="glass-sm rounded-2xl p-10 text-center">
+                <h2 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">建设中</h2>
+                <p class="text-sm text-[rgb(var(--color-text-secondary))]">
+                  该功能模块尚未接入后端接口与业务逻辑。
+                </p>
               </div>
             </Show>
           </div>
