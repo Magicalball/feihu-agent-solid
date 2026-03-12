@@ -23,7 +23,7 @@ import type { GlobalNoticeOptions } from '../stores/globalNoticeStore';
 
 export const POST_LOGIN_NOTICE: GlobalNoticeOptions | null = {
   title: '公告',
-  content: 'Hi~ 当前平台处于内测阶段。\n由于近期我们完成了用户系统的全量升级，原有数据已清空。请您重新注册账号后继续使用。后续如有相关改动给您带来不便，敬请谅解。',
+  content: 'Hi~ 当前平台正处于内测阶段。\n如有问题可随时与我们反馈。',
   mode: 'normal',
   id: 'delete_test',
 };

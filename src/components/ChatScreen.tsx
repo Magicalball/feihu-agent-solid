@@ -15,6 +15,7 @@ import {
 import { updateCurrentSessionAgentId } from '../stores/sessionStore';
 import ShareDialog from './ShareDialog';
 import SettingsPanel from './SettingsPanel';
+import DocumentSearchView from './DocumentSearchView';
 import {
   closeShareDialog,
   createAndCopyShareLink,
@@ -26,6 +27,7 @@ import {
   revokeExistingShareLink,
   shareDialogMode,
 } from '../stores/shareStore';
+import { isDocumentSearchViewOpen, setDocumentSearchViewOpen } from '../stores/appStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
@@ -102,6 +104,9 @@ const ChatScreen: Component = () => {
           isSmallScreen={true}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
           onAgentSelectClick={handleAgentSelectClick}
+          onDocumentSearchClick={() => setDocumentSearchViewOpen(true)}
+          isDocumentSearchActive={isDocumentSearchViewOpen()}
+          onLeaveDocumentSearch={() => setDocumentSearchViewOpen(false)}
           onSettings={() => setIsSettingsOpen(true)}
         />
       </Show>
@@ -113,6 +118,9 @@ const ChatScreen: Component = () => {
           isSmallScreen={true}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
           onAgentSelectClick={handleAgentSelectClick}
+          onDocumentSearchClick={() => setDocumentSearchViewOpen(true)}
+          isDocumentSearchActive={isDocumentSearchViewOpen()}
+          onLeaveDocumentSearch={() => setDocumentSearchViewOpen(false)}
           onSettings={() => setIsSettingsOpen(true)}
         />
       </Show>
@@ -124,6 +132,9 @@ const ChatScreen: Component = () => {
           isSmallScreen={false}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed())}
           onAgentSelectClick={handleAgentSelectClick}
+          onDocumentSearchClick={() => setDocumentSearchViewOpen(true)}
+          isDocumentSearchActive={isDocumentSearchViewOpen()}
+          onLeaveDocumentSearch={() => setDocumentSearchViewOpen(false)}
           onSettings={() => setIsSettingsOpen(true)}
         />
       </Show>
@@ -201,8 +212,12 @@ const ChatScreen: Component = () => {
       {/* 主内容区域：内容层铺满 + 输入栏绝对定位叠在底部，消息可滚动到输入条后面 */}
       <div class="flex-1 flex flex-col min-w-0 min-h-0">
         <div class="relative flex-1 min-h-0 overflow-hidden">
-          {/* 内容层：铺满整块，有消息时列表可滚动至输入条下方 */}
-          <div class="absolute inset-0 flex flex-col">
+          {/* 文档检索视图：始终挂载，仅用 hidden 切换显示，避免卸载导致后台任务被 abort */}
+          <div class={`absolute inset-0 flex flex-col overflow-hidden ${!isDocumentSearchViewOpen() ? 'hidden' : ''}`}>
+            <DocumentSearchView onClose={() => setDocumentSearchViewOpen(false)} />
+          </div>
+          {/* 聊天内容层：始终挂载，仅用 hidden 切换显示，切到文档检索时不断开进行中的任务 */}
+          <div class={`absolute inset-0 flex flex-col ${isDocumentSearchViewOpen() ? 'hidden' : ''}`}>
             <Show when={!hasMessages()}>
               <div class="flex flex-col items-center justify-center flex-1 pb-[calc(7rem+max(0.5rem,env(safe-area-inset-bottom)))] sm:pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-[calc(10rem+env(safe-area-inset-bottom))] px-3 sm:px-4 select-none">
                 <h1 class="text-2xl sm:text-4xl md:text-6xl font-light text-[rgb(var(--color-text-primary))] tracking-tight text-center max-w-2xl leading-tight select-text">
@@ -214,8 +229,8 @@ const ChatScreen: Component = () => {
               <MessageList onShareSession={openShareDialog} />
             </Show>
           </div>
-          {/* 输入栏叠在底部，左右下留出空间避免遮挡滚动条，保持居中 */}
-          <div class="absolute bottom-0 left-0 right-0 z-[1] pointer-events-none pl-3 pr-3 pb-3">
+          {/* 输入栏叠在底部（文档检索时用上层 hidden 隐藏，不卸载） */}
+          <div class={`absolute bottom-0 left-0 right-0 z-[1] pointer-events-none pl-3 pr-3 pb-3 ${isDocumentSearchViewOpen() ? 'hidden' : ''}`}>
             <div class="pointer-events-auto w-full">
               <ChatInput
                 isVisible={isInputVisible()}

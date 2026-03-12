@@ -164,10 +164,17 @@ export const deleteSession = (guestUserId: string, sessionId: string): void => {
     ? (filteredSessions.length > 0 ? filteredSessions[0].id : null)
     : current;
   saveSessions(guestUserId, filteredSessions, newCurrent);
+  removeSessionMessagesStorage(sessionId);
+};
+
+/**
+ * 仅移除该会话在 localStorage 中的消息缓存（游客/登录删除会话时统一调用）
+ */
+export const removeSessionMessagesStorage = (sessionId: string): void => {
   try {
     localStorage.removeItem(getSessionMessagesKey(sessionId));
   } catch (error) {
-    console.warn('删除会话消息失败:', error);
+    console.warn('删除会话消息缓存失败:', error);
   }
 };
 

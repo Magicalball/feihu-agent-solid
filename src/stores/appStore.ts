@@ -10,6 +10,9 @@ export const [currentPage, setCurrentPage] = createSignal<AppPage>('welcome');
 /** 当前用户信息（用于 UI 展示），与 authService 持久化同步 */
 export const [userProfile, setUserProfile] = createSignal<UserProfile | null>(getStoredProfile());
 
+/** 聊天页内是否处于文档检索视图（提升到 store，从管理后台返回时可恢复） */
+export const [isDocumentSearchViewOpen, setDocumentSearchViewOpen] = createSignal(false);
+
 /**
  * 登录后重定向路径（用于如 /admin 直链访问被拦截后，登录完成可回跳）
  * - null: 不需要重定向

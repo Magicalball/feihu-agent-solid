@@ -81,6 +81,11 @@ export const getMessagesForSession = (sessionId: string): Message[] => {
   return backgroundBuffers.get(sessionId) ?? [];
 };
 
+/** 删除指定会话的后台消息缓存（删除会话时调用，避免 id 复用后看到旧历史） */
+export const clearSessionCache = (sessionId: string): void => {
+  backgroundBuffers.delete(sessionId);
+};
+
 /**
  * 获取当前上下文是否已截断
  */

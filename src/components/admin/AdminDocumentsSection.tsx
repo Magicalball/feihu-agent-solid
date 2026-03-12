@@ -1,12 +1,13 @@
 import type { Component } from 'solid-js';
-import { createEffect, createMemo, createResource, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, For, Show, onCleanup, onMount } from 'solid-js';
 import { FiPlus, FiSettings, FiDownload, FiX, FiRefreshCw, FiEdit2, FiTrash2 } from 'solid-icons/fi';
 import {
   fetchDocumentPage,
   openDocumentDownload,
   createDocument,
-  uploadDocumentFile,
+  uploadDocumentFiles,
   updateDocument,
+  deleteDocument,
 } from '../../services/knowledgeService';
 import { fetchTags, createTag, renameTag, deleteTag } from '../../services/tagService';
 import type { DocumentItem } from '../../types/knowledge';
@@ -14,8 +15,7 @@ import type { TagItem } from '../../types/knowledgeTag';
 import UploadConfigModal from './UploadConfigModal';
 import { showToast } from '../../stores/toastStore';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../ui/Select';
-
-const LIST_PAGE_SIZE = 500;
+import { DOCUMENT_LIST_PAGE_SIZE, MAX_UPLOAD_FILES } from '../../constants';
 
 function formatDateTime(iso: string): string {
   try {
@@ -42,7 +42,12 @@ const AdminDocumentsSection: Component = () => {
   /** 管理标签：正在编辑名称的 tag id，null 表示未在编辑 */
   const [editingTagId, setEditingTagId] = createSignal<number | null>(null);
   const [editingTagName, setEditingTagName] = createSignal('');
+  /** 删除文档确认弹窗 */
+  const [deleteDoc, setDeleteDoc] = createSignal<DocumentItem | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
   const [uploading, setUploading] = createSignal(false);
+  /** 当前正在上传的文件名列表（选择后展示，上传完成后清空） */
+  const [uploadingFileNames, setUploadingFileNames] = createSignal<string[]>([]);
   /** 文档名称搜索输入值（即时） */
   const [searchInput, setSearchInput] = createSignal('');
   /** 实际用于请求的搜索关键词（防抖 1 秒后更新） */
@@ -63,18 +68,62 @@ const AdminDocumentsSection: Component = () => {
     }, DEBOUNCE_MS);
   };
 
-  const [documentList, { refetch: refetchList }] = createResource(
-    () => ({ tagId: filterTagId(), keyword: searchKeyword() }),
-    async (params) => {
+  /** 分段查询：累积列表、下一页索引、总数、加载态 */
+  const [accumulatedList, setAccumulatedList] = createSignal<DocumentItem[]>([]);
+  const [nextPage, setNextPage] = createSignal(0);
+  const [total, setTotal] = createSignal(0);
+  const [loading, setLoading] = createSignal(false);
+  const [loadingInitial, setLoadingInitial] = createSignal(true);
+
+  const hasMore = createMemo(() => accumulatedList().length < total());
+
+  let loadVersion = 0;
+  const loadInitial = async () => {
+    const version = ++loadVersion;
+    setLoadingInitial(true);
+    setAccumulatedList([]);
+    setNextPage(0);
+    setTotal(0);
+    try {
       const result = await fetchDocumentPage({
         page: 0,
-        size: LIST_PAGE_SIZE,
-        tagId: params.tagId ?? undefined,
-        keyword: params.keyword?.trim() || undefined,
+        size: DOCUMENT_LIST_PAGE_SIZE,
+        tagId: filterTagId() ?? undefined,
+        keyword: searchKeyword()?.trim() || undefined,
       });
-      return result.list;
+      if (version !== loadVersion) return;
+      setAccumulatedList(result.list);
+      setTotal(result.total);
+      setNextPage(1);
+    } finally {
+      if (version === loadVersion) setLoadingInitial(false);
     }
-  );
+  };
+
+  const loadMore = async () => {
+    if (loading() || !hasMore()) return;
+    const page = nextPage();
+    setLoading(true);
+    try {
+      const result = await fetchDocumentPage({
+        page,
+        size: DOCUMENT_LIST_PAGE_SIZE,
+        tagId: filterTagId() ?? undefined,
+        keyword: searchKeyword()?.trim() || undefined,
+      });
+      setAccumulatedList((prev) => [...prev, ...result.list]);
+      setTotal(result.total);
+      setNextPage(page + 1);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  createEffect(() => {
+    filterTagId();
+    searchKeyword();
+    loadInitial();
+  });
 
   /** 标签列表：进入文档管理即请求，refetch 在任意时机都有效（Solid 下 source 为 falsy 时 refetch 不会发请求，故用常真 source） */
   const [tagsResource, { refetch: refetchTags }] = createResource(() => 1, () => fetchTags());
@@ -90,8 +139,25 @@ const AdminDocumentsSection: Component = () => {
     setChangeTagSelectedId(doc.tagId ?? defaultId);
   });
   const sortedList = createMemo(() => {
-    const list = documentList() ?? [];
+    const list = accumulatedList();
     return [...list].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  });
+
+  let listScrollEl: HTMLDivElement | undefined;
+  let sentinelEl: HTMLDivElement | undefined;
+  onMount(() => {
+    const sentinel = sentinelEl;
+    const scrollEl = listScrollEl;
+    if (!sentinel || !scrollEl) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        if (hasMore() && !loading()) loadMore();
+      },
+      { root: scrollEl, rootMargin: '100px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    onCleanup(() => observer.disconnect());
   });
 
   /** 默认标签 id（未分类），用于上传时未选标签时的 fallback */
@@ -99,6 +165,24 @@ const AdminDocumentsSection: Component = () => {
 
   const handleDownload = (doc: DocumentItem) => {
     openDocumentDownload(doc.id).catch(() => showToast('下载失败', 'error', 2500));
+  };
+
+  const openDeleteModal = (doc: DocumentItem) => setDeleteDoc(doc);
+  const closeDeleteModal = () => { setDeleteDoc(null); setDeleting(false); };
+  const handleConfirmDelete = () => {
+    const doc = deleteDoc();
+    if (!doc || deleting()) return;
+    setDeleting(true);
+    deleteDocument(doc.id)
+      .then(() => {
+        showToast('已删除', 'success', 2000);
+        closeDeleteModal();
+        loadInitial();
+      })
+      .catch((err: Error) => {
+        setDeleting(false);
+        showToast(err.message || '删除失败', 'error', 2500);
+      });
   };
 
   const openChangeTagModal = (doc: DocumentItem) => {
@@ -115,7 +199,7 @@ const AdminDocumentsSection: Component = () => {
     if (!doc || tagId == null) return;
     updateDocument(doc.id, { tagId })
       .then(() => {
-        refetchList();
+        loadInitial();
         closeChangeTagModal();
         showToast('标签已更新', 'success', 2000);
       })
@@ -157,7 +241,7 @@ const AdminDocumentsSection: Component = () => {
       .then(() => {
         setEditingTagId(null);
         refetchTags();
-        refetchList();
+        loadInitial();
         showToast('已重命名', 'success', 2000);
       })
       .catch((err: Error) => showToast(err.message || '重命名失败', 'error', 2500));
@@ -176,45 +260,59 @@ const AdminDocumentsSection: Component = () => {
     const input = e.currentTarget as HTMLInputElement;
     const files = input.files;
     if (!files?.length) return;
-    setUploading(true);
-    const tagId = uploadTagId() ?? defaultTagId();
-    let done = 0;
-    let err = 0;
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      try {
-        const uploaded = await uploadDocumentFile(file);
-        await createDocument({
-          title: file.name,
-          ...(tagId != null && { tagId }),
-          bucket: uploaded.bucket,
-          objectKey: uploaded.objectKey,
-          fileName: uploaded.fileName ?? file.name,
-          fileSize: uploaded.size,
-          fileContentType: uploaded.contentType,
-        });
-        done++;
-      } catch {
-        err++;
-      }
+    const fileList = Array.from(files);
+    if (fileList.length > MAX_UPLOAD_FILES) {
+      input.value = '';
+      showToast(`最多同时上传 ${MAX_UPLOAD_FILES} 个文件，当前已选 ${fileList.length} 个`, 'error', 3500);
+      return;
     }
-    input.value = '';
-    setUploading(false);
-    refetchList();
-    if (done) showToast(`成功上传 ${done} 个文件`, 'success', 2500);
-    if (err) showToast(`${err} 个文件上传失败`, 'error', 2500);
+    setUploadingFileNames(fileList.map((f) => f.name));
+    setUploading(true);
+    /** 上传配置里选中的标签 id，未选则用默认标签（未分类）；有值则传给创建文档接口 */
+    const tagIdToSend = uploadTagId() ?? defaultTagId();
+    try {
+      const list = await uploadDocumentFiles(fileList);
+      for (const item of list) {
+        const payload: Parameters<typeof createDocument>[0] = {
+          title: item.fileName ?? '未命名',
+          bucket: item.bucket,
+          objectKey: item.objectKey,
+          fileName: item.fileName,
+          fileSize: item.size,
+          fileContentType: item.contentType,
+        };
+        if (tagIdToSend != null) payload.tagId = tagIdToSend;
+        await createDocument(payload);
+      }
+      loadInitial();
+      if (list.length) showToast(`成功上传 ${list.length} 个文件`, 'success', 2500);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '上传失败', 'error', 2500);
+    } finally {
+      setUploading(false);
+      setUploadingFileNames([]);
+      input.value = '';
+    }
   };
 
-  const handleUploadConfigAddNewTag = async (name: string) => {
+  const handleUploadConfigAddNewTag = async (name: string): Promise<number> => {
     try {
       const tag = await createTag(name);
-      setUploadTagId(tag.id);
       await refetchTags();
       showToast('标签已创建', 'success', 2000);
+      return tag.id;
     } catch (err) {
       showToast(err instanceof Error ? err.message : '创建失败', 'error', 2500);
       throw err;
     }
+  };
+
+  const handleUploadConfigSave = (tagId: number | null) => {
+    setUploadTagId(tagId);
+    setUploadConfigOpen(false);
+  };
+  const handleUploadConfigCancel = () => {
+    setUploadConfigOpen(false);
   };
 
   return (
@@ -235,9 +333,9 @@ const AdminDocumentsSection: Component = () => {
           open={uploadConfigOpen()}
           selectedTagId={uploadTagId()}
           tags={tags()}
-          onUploadTagIdChange={setUploadTagId}
+          onSave={handleUploadConfigSave}
+          onCancel={handleUploadConfigCancel}
           onAddNewTag={handleUploadConfigAddNewTag}
-          onClose={() => setUploadConfigOpen(false)}
         />
       </Show>
 
@@ -252,13 +350,20 @@ const AdminDocumentsSection: Component = () => {
       />
       <label
         for="admin-docs-upload-input"
-        class="w-full rounded-xl border-2 border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-tertiary))] flex items-center justify-center transition-colors duration-150 ease hover:border-[rgb(var(--color-border-hover))] cursor-pointer"
+        class="w-full rounded-xl border-2 border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-tertiary))] flex flex-col items-center justify-center gap-1 px-4 py-3 transition-colors duration-150 ease hover:border-[rgb(var(--color-border-hover))] cursor-pointer min-h-[100px]"
         classList={{ 'pointer-events-none opacity-70': uploading() }}
-        style={{ 'min-height': '100px' }}
       >
-        <span class="text-base font-medium text-[rgb(var(--color-text-secondary))]">
-          {uploading() ? '上传中…' : '+ 上传文件'}
-        </span>
+        <Show
+          when={uploading()}
+          fallback={<span class="text-base font-medium text-[rgb(var(--color-text-secondary))]">+ 上传文件（支持单文件或批量最多{MAX_UPLOAD_FILES}个文件上传）</span>}
+        >
+          <span class="text-base font-medium text-[rgb(var(--color-text-secondary))]">正在上传中…</span>
+          <span class="text-sm text-[rgb(var(--color-text-tertiary))] truncate max-w-full text-center" title={uploadingFileNames().join('、')}>
+            {uploadingFileNames().length <= 3
+              ? uploadingFileNames().join('、')
+              : `${uploadingFileNames().slice(0, 2).join('、')} 等 ${uploadingFileNames().length} 个文件`}
+          </span>
+        </Show>
       </label>
 
       {/* 操作栏：搜索、创建标签、筛选标签、管理标签（左） + 刷新（右） */}
@@ -301,7 +406,7 @@ const AdminDocumentsSection: Component = () => {
         </button>
         <button
           type="button"
-          onClick={(e) => { refetchList(); e.currentTarget.blur(); }}
+          onClick={(e) => { loadInitial(); e.currentTarget.blur(); }}
           class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[rgb(var(--color-border))] text-sm text-[rgb(var(--color-text-primary))] hover:bg-[rgb(var(--color-bg-tertiary))] transition-colors focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] ml-auto"
         >
           <FiRefreshCw class="w-4 h-4" />
@@ -318,54 +423,71 @@ const AdminDocumentsSection: Component = () => {
           <span>更新时间</span>
           <span>操作</span>
         </div>
-        <div class="flex-1 min-h-0 overflow-y-auto">
+        <div ref={(el) => { listScrollEl = el; }} class="flex-1 min-h-0 overflow-y-auto">
           <Show
             when={!searchDebouncing()}
             fallback={
               <div class="px-4 py-8 text-center text-sm text-[rgb(var(--color-text-secondary))]">搜索中…</div>
             }
           >
+            {/* 仅初次加载无数据时显示「加载中」；refetch 时保留当前列表避免整页回顶 */}
             <Show
-              when={!documentList.loading}
+              when={loadingInitial() && accumulatedList().length === 0}
               fallback={
-                <div class="px-4 py-8 text-center text-sm text-[rgb(var(--color-text-secondary))]">加载中…</div>
+                <>
+                  <Show
+                    when={sortedList().length > 0}
+                    fallback={
+                      <div class="px-4 py-8 text-center text-sm text-[rgb(var(--color-text-secondary))]">暂无文档</div>
+                    }
+                  >
+                    <For each={sortedList()}>
+                      {(doc) => (
+                        <div class="grid grid-cols-[minmax(300px,1fr)_120px_150px_150px_100px] gap-3 px-4 py-2.5 border-b border-[rgb(var(--color-border))] text-sm text-[rgb(var(--color-text-primary))] items-center hover:bg-[rgb(var(--color-bg-tertiary))]">
+                          <span class="truncate" title={doc.title}>{doc.title}</span>
+                          <span class="truncate text-[rgb(var(--color-text-secondary))]">{doc.tagName ?? doc.source ?? '—'}</span>
+                          <span class="text-[rgb(var(--color-text-secondary))]">{doc.createdAt ? formatDateTime(doc.createdAt) : '—'}</span>
+                          <span class="text-[rgb(var(--color-text-secondary))]">{formatDateTime(doc.updatedAt)}</span>
+                          <div class="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => { openChangeTagModal(doc); e.currentTarget.blur(); }}
+                              class="p-1.5 rounded-lg text-[rgb(var(--color-text-secondary))] hover:bg-white/60 hover:text-[rgb(var(--color-text-primary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                              title="修改标签"
+                            >
+                              <FiEdit2 class="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => { handleDownload(doc); e.currentTarget.blur(); }}
+                              class="p-1.5 rounded-lg text-[rgb(var(--color-text-secondary))] hover:bg-white/60 hover:text-[rgb(var(--color-text-primary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                              title="下载"
+                            >
+                              <FiDownload class="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => { openDeleteModal(doc); e.currentTarget.blur(); }}
+                              class="p-1.5 rounded-lg text-[rgb(var(--color-text-secondary))] hover:bg-white/60 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+                              title="删除"
+                            >
+                              <FiTrash2 class="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </For>
+                    {/* 触底加载更多：观察此节点进入视口时请求下一页 */}
+                    <Show when={hasMore()}>
+                      <div ref={(el) => { sentinelEl = el; }} class="py-3 flex justify-center text-sm text-[rgb(var(--color-text-tertiary))]" role="status">
+                        {loading() ? '加载更多…' : '\u00A0'}
+                      </div>
+                    </Show>
+                  </Show>
+                </>
               }
             >
-              <Show
-                when={sortedList().length > 0}
-                fallback={
-                  <div class="px-4 py-8 text-center text-sm text-[rgb(var(--color-text-secondary))]">暂无文档</div>
-                }
-              >
-                <For each={sortedList()}>
-                  {(doc) => (
-                    <div class="grid grid-cols-[minmax(300px,1fr)_120px_150px_150px_100px] gap-3 px-4 py-2.5 border-b border-[rgb(var(--color-border))] text-sm text-[rgb(var(--color-text-primary))] items-center hover:bg-[rgb(var(--color-bg-tertiary))]">
-                      <span class="truncate" title={doc.title}>{doc.title}</span>
-                      <span class="truncate text-[rgb(var(--color-text-secondary))]">{doc.tagName ?? doc.source ?? '—'}</span>
-                      <span class="text-[rgb(var(--color-text-secondary))]">{doc.createdAt ? formatDateTime(doc.createdAt) : '—'}</span>
-                      <span class="text-[rgb(var(--color-text-secondary))]">{formatDateTime(doc.updatedAt)}</span>
-                      <div class="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => { openChangeTagModal(doc); e.currentTarget.blur(); }}
-                          class="p-1.5 rounded-lg text-[rgb(var(--color-text-secondary))] hover:bg-white/60 hover:text-[rgb(var(--color-text-primary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
-                          title="修改标签"
-                        >
-                          <FiEdit2 class="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => { handleDownload(doc); e.currentTarget.blur(); }}
-                          class="p-1.5 rounded-lg text-[rgb(var(--color-text-secondary))] hover:bg-white/60 hover:text-[rgb(var(--color-text-primary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
-                          title="下载"
-                        >
-                          <FiDownload class="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </For>
-              </Show>
+              <div class="px-4 py-8 text-center text-sm text-[rgb(var(--color-text-secondary))]">加载中…</div>
             </Show>
           </Show>
         </div>
@@ -416,6 +538,53 @@ const AdminDocumentsSection: Component = () => {
                 class="px-3 py-1.5 text-sm rounded-lg bg-[rgb(var(--color-primary))] text-white disabled:opacity-50"
               >
                 确定
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
+
+      {/* 删除文档确认弹窗 */}
+      <Show when={deleteDoc()}>
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            class="w-full max-w-sm rounded-2xl bg-[rgb(var(--color-bg-primary))] border border-[rgb(var(--color-border))] shadow-xl p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-base font-semibold text-[rgb(var(--color-text-primary))]">确认删除</h3>
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                class="p-1.5 rounded-lg text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))]"
+                aria-label="关闭"
+              >
+                <FiX class="w-5 h-5" />
+              </button>
+            </div>
+            <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-4">
+              确认删除文档「{deleteDoc()?.title}」？此操作不可撤销。
+            </p>
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={deleting()}
+                class="px-3 py-1.5 text-sm rounded-lg border border-[rgb(var(--color-border))] text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] disabled:opacity-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting()}
+                class="px-3 py-1.5 text-sm rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting() ? '删除中…' : '删除'}
               </button>
             </div>
           </div>

@@ -153,7 +153,12 @@ const LoginPage: Component = () => {
       }
     } catch (err: unknown) {
       const ex = err as Error & { code?: number; data?: { lockedUntil?: string } };
-      setError(ex.message || '登录失败');
+      const msg = ex.message || '登录失败';
+      setError(msg);
+      // 400 登录接口失败（如邮箱或密码错误）：用后端 message 提示用户
+      if (ex.code === 400 || ex.code === 401) {
+        showToast(msg, 'error', 3000);
+      }
       if (ex.code === 403 && ex.data?.lockedUntil) {
         setLockedUntil(ex.data.lockedUntil);
       }

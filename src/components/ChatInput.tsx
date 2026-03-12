@@ -19,6 +19,7 @@ import {
   TOAST_INPUT_MAX_LENGTH,
   TOAST_SEND_FAILED,
   STREAMING_CANCELLED_TEXT,
+  TASK_CANCELLED_BY_NAVIGATION,
 } from '../constants/copy';
 
 interface ChatInputProps {
@@ -70,6 +71,8 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   // 获取文件变量名
   const fileVariableName = createMemo(() => getFileVariableName());
 
+  const isDocReviewMode = createMemo(() => selectedAgent()?.id === 'doc-review');
+
   const getFileChipText = (file: { transfer_method: string; display_name?: string; remote_url?: string; upload_file_id?: string }) => {
     // 优先使用 display_name（本地文件名 / URL）
     if (file.display_name && file.display_name.trim().length > 0) return file.display_name;
@@ -88,10 +91,18 @@ const ChatInput: Component<ChatInputProps> = (props) => {
 
   const handleSend = async () => {
     const content = input().trim();
-    if (!content || isSending() || isOverLimit()) return;
+    if (isSending() || isOverLimit()) return;
 
     const agent = selectedAgent();
     if (!agent) return;
+
+    const filesSnapshot = [...uploadedFiles()];
+    if (isDocReviewMode() && filesSnapshot.length === 0) {
+      showToast('文档评审需要先上传文件', 'warning', 2500);
+      return;
+    }
+    // 非文档评审：仍保持必须有文字才允许发送
+    if (!isDocReviewMode() && !content) return;
 
     // 检查文本输入变量配置
     const textVar = textInputVariable();
@@ -101,7 +112,6 @@ const ChatInput: Component<ChatInputProps> = (props) => {
     }
 
     // 如果上传了文件，检查文件变量配置
-    const filesSnapshot = [...uploadedFiles()];
     if (filesSnapshot.length > 0) {
       const fileVar = fileVariableName();
       if (!fileVar) {
@@ -187,7 +197,13 @@ const ChatInput: Component<ChatInputProps> = (props) => {
   };
 
   onCleanup(() => {
-    abortControllerMap.forEach((c) => c.abort());
+    // 因跳转页面（管理后台等）导致卸载时：先把占位改为「任务已取消」再 abort，回来时能看到正确状态
+    abortControllerMap.forEach((controller, sid) => {
+      replacePlaceholderWithCancelled(TASK_CANCELLED_BY_NAVIGATION, sid);
+      finishStreamingMessage(sid);
+      unmarkSessionSending(sid);
+      controller.abort();
+    });
     abortControllerMap.clear();
   });
 
@@ -390,7 +406,12 @@ const ChatInput: Component<ChatInputProps> = (props) => {
           >
             <button
               onClick={handleSend}
-              disabled={!input().trim() || !!uploadingFile()}
+              disabled={
+                isOverLimit() ||
+                isSending() ||
+                !!uploadingFile() ||
+                (isDocReviewMode() ? uploadedFiles().length === 0 : !input().trim())
+              }
               type="button"
               aria-label="发送消息"
               class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center 

@@ -207,9 +207,9 @@ const AdminDashboardPage: Component = () => {
             <Show when={section() === 'overview'}>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="glass-sm rounded-2xl p-5">
-                  <div class="text-sm text-[rgb(var(--color-text-secondary))]">模块状态</div>
-                  <div class="mt-2 text-2xl font-semibold text-[rgb(var(--color-text-primary))]">待接入</div>
-                  <div class="mt-2 text-sm text-[rgb(var(--color-text-tertiary))]">UI 框架已就绪</div>
+                  <div class="text-sm text-[rgb(var(--color-text-secondary))]">概览模块</div>
+                  <div class="mt-2 text-2xl font-semibold text-[rgb(var(--color-text-primary))]">建设中</div>
+                  <div class="mt-2 text-sm text-[rgb(var(--color-text-tertiary))]">后续待开发</div>
                 </div>
                 <div class="glass-sm rounded-2xl p-5">
                   <div class="text-sm text-[rgb(var(--color-text-secondary))]">权限</div>
@@ -217,9 +217,9 @@ const AdminDashboardPage: Component = () => {
                   <div class="mt-2 text-sm text-[rgb(var(--color-text-tertiary))]">仅管理员可访问</div>
                 </div>
                 <div class="glass-sm rounded-2xl p-5">
-                  <div class="text-sm text-[rgb(var(--color-text-secondary))]">下一步</div>
-                  <div class="mt-2 text-2xl font-semibold text-[rgb(var(--color-text-primary))]">接 API</div>
-                  <div class="mt-2 text-sm text-[rgb(var(--color-text-tertiary))]">按模块逐步接入</div>
+                  <div class="text-sm text-[rgb(var(--color-text-secondary))]">详情模块</div>
+                  <div class="mt-2 text-2xl font-semibold text-[rgb(var(--color-text-primary))]">建设中</div>
+                  <div class="mt-2 text-sm text-[rgb(var(--color-text-tertiary))]">后续待开发</div>
                 </div>
               </div>
             </Show>
@@ -227,7 +227,7 @@ const AdminDashboardPage: Component = () => {
               <div class="glass-sm rounded-2xl p-10 text-center">
                 <h2 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">建设中</h2>
                 <p class="text-sm text-[rgb(var(--color-text-secondary))]">
-                  该功能模块尚未接入后端接口与业务逻辑。
+                  该功能模块正在施工中...
                 </p>
               </div>
             </Show>

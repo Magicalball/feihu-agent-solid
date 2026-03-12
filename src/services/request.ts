@@ -1,9 +1,11 @@
 /**
  * 带认证的请求封装：自动附加 Authorization: Bearer，401 时尝试刷新 Token 并重试，
- * 刷新失败则清空本地并跳转登录页。与设计文档 4.3 一致。
+ * 刷新失败则清空本地、提示「登录已失效」并跳转登录页。与设计文档 4.3 一致。
  */
 import { getAccessToken, refreshToken, clearAuthStorage } from './authService';
 import { showLogin } from '../stores/appStore';
+import { showToast } from '../stores/toastStore';
+import { TOAST_LOGIN_EXPIRED } from '../constants/copy';
 
 export type RequestWithAuthOptions = RequestInit & {
   /** 为 false 时不附加 Authorization，也不处理 401（用于无需认证的请求） */
@@ -33,6 +35,7 @@ export async function requestWithAuth(
   const refreshed = await refreshToken();
   if (!refreshed) {
     clearAuthStorage();
+    showToast(TOAST_LOGIN_EXPIRED, 'warning', 3000);
     showLogin();
     return res;
   }

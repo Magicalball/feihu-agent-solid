@@ -5,7 +5,7 @@ import { CHANGELOG } from '../../constants/changelog';
 const AboutSection: Component = () => {
   return (
     <section class="space-y-3">
-      <h3 class="text-sm font-semibold text-[rgb(var(--color-text-primary))]">关于</h3>
+      <h3 class="text-sm font-semibold text-[rgb(var(--color-text-primary))]">更新日志</h3>
       <div class="space-y-4 text-sm text-[rgb(var(--color-text-secondary))]">
         <For each={CHANGELOG}>
           {(entry) => (

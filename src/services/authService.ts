@@ -210,7 +210,7 @@ export async function checkAuth(): Promise<{
 /**
  * 登录：成功后保存 Token 与用户信息，返回用户信息。
  * 请求体 { email, password }，仅支持邮箱登录。
- * 401 邮箱或密码错误；403 账户锁定（抛出的 error 上带 code、data.lockedUntil）。
+ * 响应体统一 { code, message, data }，code 与 HTTP 状态一致：400 登录失败（如邮箱或密码错误），401 授权失败；403 账户锁定（抛出的 error 上带 code、data.lockedUntil）。前端根据 code 展示 message。
  */
 export async function login(credentials: LoginCredentials): Promise<UserProfile> {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {

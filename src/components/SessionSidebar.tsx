@@ -3,8 +3,8 @@
 
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, Show, For, createEffect, onCleanup } from 'solid-js';
-import { Dynamic, Portal } from 'solid-js/web';
-import { FiX, FiPlus, FiLogIn, FiLogOut, FiMessageSquare, FiEdit2, FiTrash2, FiCheck } from 'solid-icons/fi';
+import { Portal } from 'solid-js/web';
+import { FiX, FiPlus, FiLogIn, FiLogOut, FiMessageSquare, FiEdit2, FiTrash2, FiCheck, FiSearch } from 'solid-icons/fi';
 import { VsLayoutSidebarLeft } from 'solid-icons/vs';
 import {
   ARIA_USER_MENU,
@@ -20,7 +20,6 @@ import {
 import { sessions, currentSessionId, isGuestMode, createAndSwitchSession, switchToSession, updateSessionName, deleteSession, isSessionLoading, clearSessionState } from '../stores/sessionStore';
 import { isSessionSending } from '../stores/chatStore';
 import { showToast } from '../stores/toastStore';
-import { selectedAgent } from '../stores/agentStore';
 import { showLogin, userProfile, setUserProfile } from '../stores/appStore';
 import { logout } from '../services/authService';
 import { goToAdmin } from '../services/adminAccess';
@@ -32,6 +31,12 @@ interface SessionSidebarProps {
   isSmallScreen?: boolean;
   onToggleCollapse: () => void;
   onAgentSelectClick?: () => void;
+  /** 点击「文档检索」时打开文档检索视图 */
+  onDocumentSearchClick?: () => void;
+  /** 文档检索视图是否打开，用于侧边栏「文档检索」按钮的选中高亮 */
+  isDocumentSearchActive?: boolean;
+  /** 离开文档检索视图时调用（如点击会话时先关闭文档检索再切换） */
+  onLeaveDocumentSearch?: () => void;
   /** 点击「设置」时打开设置面板；未传则不展示设置入口 */
   onSettings?: () => void;
 }
@@ -534,9 +539,6 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
   // 连续点击「当前会话」次数，切换会话时重置
   const [alreadyCurrentClickCount, setAlreadyCurrentClickCount] = createSignal(0);
 
-  // 当前选中的Agent（响应式）
-  const currentAgent = createMemo(() => selectedAgent());
-
   const beginRename = (session: Session) => {
     if (props.isCollapsed) {
       showToast(TOAST_EXPAND_SIDEBAR_TO_RENAME, 'info', 2000);
@@ -585,7 +587,10 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
 
   const handleSessionClick = async (sessionId: string) => {
     if (isSessionLoading()) return;
-    if (sessionId === currentId()) {
+    if (props.isDocumentSearchActive) {
+      props.onLeaveDocumentSearch?.();
+      if (sessionId === currentId()) return;
+    } else if (sessionId === currentId()) {
       const nextCount = alreadyCurrentClickCount() + 1;
       setAlreadyCurrentClickCount(nextCount);
       showToast(getToastAlreadyCurrentSession(nextCount), 'info', 1500);
@@ -626,11 +631,6 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
     clearSessionState();
     setUserProfile(null);
     showLogin();
-  };
-
-  // Agent选择相关事件处理
-  const handleAgentSelectClick = () => {
-    props.onAgentSelectClick?.();
   };
 
   return (
@@ -682,75 +682,39 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
           <VsLayoutSidebarLeft class="w-5 h-5" />
         </button>
       </div>
-      
-      {/* 侧边栏Agent展示区域：上下等距 */}
-      <div class="mx-4 my-3 shrink-0">
-        <button 
-          onClick={handleAgentSelectClick}
-          class={`
-            w-full px-4 py-3 rounded-xl
-            flex items-center gap-3
-            whitespace-nowrap
-            bg-white/60 backdrop-blur-sm
-            border border-transparent
-            text-[rgb(var(--color-text-primary))] 
-            font-medium
-            hover:bg-white/80
-            hover:border-gray-300
-            active:bg-white/70
-            active:scale-[0.98]
-            transition-all duration-150 ease
-            focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2
-            ${props.isCollapsed ? 'justify-center px-3' : 'justify-start'}
-          `}
-          aria-label="选择功能"
-        >
-          <Show when={!props.isCollapsed}>
-            <Show 
-              when={currentAgent()}
-              fallback={
-                <>
-                  <div class="w-5 h-5 rounded-lg bg-white/50 backdrop-blur-sm 
-                              flex items-center justify-center shrink-0 
-                              border border-white/20">
-                    <FiMessageSquare class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
-                  </div>
-                  <span class="flex-1 text-left truncate whitespace-nowrap text-[rgb(var(--color-text-secondary))]">
-                    未选择功能
-                  </span>
-                </>
+
+      {/* 文档检索按钮：与新建会话同风格；选中时与当前会话一致高亮；游客模式不显示 */}
+      <Show when={!isGuestMode()}>
+        <div class="mx-4 my-3 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => { props.onDocumentSearchClick?.(); e.currentTarget.blur(); }}
+            class={`
+              w-full px-4 py-3 rounded-xl
+              flex items-center gap-2
+              whitespace-nowrap
+              border border-transparent
+              text-[rgb(var(--color-text-primary))] 
+              font-medium
+              active:scale-[0.98]
+              transition-all duration-150 ease
+              focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2
+              ${props.isDocumentSearchActive
+                ? 'bg-gray-200 hover:bg-gray-300'
+                : 'bg-white/60 backdrop-blur-sm hover:bg-white/80 hover:border-gray-300 active:bg-white/70'
               }
-            >
-              <div class="w-5 h-5 rounded-lg bg-white/50 backdrop-blur-sm 
-                          flex items-center justify-center shrink-0 
-                          border border-white/20">
-                <Dynamic component={currentAgent()!.icon} class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
-              </div>
-              <span class="flex-1 text-left truncate whitespace-nowrap">
-                {currentAgent()!.title}
-              </span>
+              ${props.isCollapsed ? 'justify-center px-3' : 'justify-start'}
+            `}
+            aria-label="文档检索"
+            aria-current={props.isDocumentSearchActive ? 'true' : undefined}
+          >
+            <Show when={!props.isCollapsed} fallback={<FiSearch class="w-5 h-5" />}>
+              <FiSearch class="w-5 h-5" />
+              <span>文档检索</span>
             </Show>
-          </Show>
-          <Show when={props.isCollapsed}>
-            <Show 
-              when={currentAgent()}
-              fallback={
-                <div class="w-5 h-5 rounded-lg bg-white/50 backdrop-blur-sm 
-                            flex items-center justify-center 
-                            border border-white/20">
-                  <FiMessageSquare class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
-                </div>
-              }
-            >
-              <div class="w-5 h-5 rounded-lg bg-white/50 backdrop-blur-sm 
-                          flex items-center justify-center 
-                          border border-white/20">
-                <Dynamic component={currentAgent()!.icon} class="w-3 h-3 text-[rgb(var(--color-text-secondary))]" />
-              </div>
-            </Show>
-          </Show>
-        </button>
-      </div>
+          </button>
+        </div>
+      </Show>
       
       {/* 新建会话按钮：上下等距，视觉居中 */}
       <div class="mx-4 my-3 shrink-0">
@@ -786,7 +750,10 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
           </Show>
         </button>
       </div>
-      
+
+      {/* 新建会话与会话列表之间的分割线 */}
+      <div class="shrink-0 mx-4 border-b border-[rgb(var(--color-border))]" aria-hidden="true" />
+
       {/* 会话列表 */}
       <div class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2 space-y-1 min-h-0">
         <For each={sessions}>
@@ -796,7 +763,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
               fallback={
                 <SessionItem
                   session={session}
-                  isActive={session.id === currentId()}
+                  isActive={session.id === currentId() && !props.isDocumentSearchActive}
                   isCollapsed={props.isCollapsed}
                   disableDelete={disableDeleteInGuest()}
                   disabled={isSessionLoading()}
@@ -912,7 +879,7 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
                 删除会话？
               </h3>
               <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5">
-                删除后该会话的本地历史消息将被移除，此操作不可撤销。
+                删除后该会话已有的分享链接将失效，此操作不可撤销。
               </p>
               <div class="flex items-center justify-end gap-2">
                 <button

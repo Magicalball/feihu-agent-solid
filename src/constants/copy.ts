@@ -36,7 +36,7 @@ export const ARIA_USER_MENU = '用户菜单';
 /** 侧边栏会话项：有进行中任务时的状态文案 */
 export const SESSION_TASK_ONGOING = '生成中';
 /** 侧边栏会话项：无进行中任务时的状态文案 */
-export const SESSION_NO_ONGOING_TASK = '无任务进行';
+export const SESSION_NO_ONGOING_TASK = '无任务';
 
 // ---------- Toast 提示文案 ----------
 
@@ -87,8 +87,12 @@ export const TOAST_SHARE_NOT_FOUND = '未找到当前会话对应的分享链接
 export const TOAST_SEND_FAILED = '发送失败';
 export const TOAST_CANCELLED = '已取消';
 export const TOAST_ADMIN_FORBIDDEN = '无权限访问管理后台';
+/** 401 登录状态失效（未登录或 token 过期）时提示 */
+export const TOAST_LOGIN_EXPIRED = '登录已失效，请重新登录';
 /** 用户暂停后，占位气泡替换为的文案 */
 export const STREAMING_CANCELLED_TEXT = '生成已取消';
+/** 因跳转页面（如管理后台）导致中断时，占位气泡替换为的文案 */
+export const TASK_CANCELLED_BY_NAVIGATION = '任务已取消';
 export const TOAST_CONFIG_NO_TEXT_VAR = '配置加载错误：未找到文本输入变量配置';
 export const TOAST_CONFIG_NO_FILE_VAR = '配置加载错误：未找到文件变量配置，无法上传文件';
 /** 输入达到最大字数时的 Toast 文案（参数为字数上限） */

@@ -9,6 +9,7 @@ import {
   fetchSessionHistory as fetchSessionHistoryFromService,
   saveSessionMessages as saveSessionMessagesToService,
   checkSessionHistoryExists as checkSessionHistoryExistsInService,
+  removeSessionMessagesStorage,
 } from '../services/sessionService';
 import {
   fetchConversationsPage,
@@ -32,6 +33,7 @@ import {
   snapshotDisplayToBackground,
   popBackgroundBuffer,
   isSessionSending,
+  clearSessionCache,
 } from './chatStore';
 import { clearSelectedAgent, selectAgent } from './agentStore';
 import {
@@ -335,6 +337,8 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
       const index = draft.findIndex(s => s.id === sessionId);
       if (index !== -1) draft.splice(index, 1);
     }));
+    clearSessionCache(sessionId);
+    removeSessionMessagesStorage(sessionId);
     showToast(TOAST_SESSION_DELETED, 'success', 2000);
   } catch (error) {
     console.error('删除会话失败:', error);

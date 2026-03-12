@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { FiX } from 'solid-icons/fi';
 import {
   Select,
@@ -15,19 +15,39 @@ interface UploadConfigModalProps {
   selectedTagId: number | null;
   /** 标签列表（reactive prop，来自 GET /api/knowledge/tags） */
   tags: TagItem[];
-  onUploadTagIdChange: (tagId: number | null) => void;
-  onAddNewTag: (name: string) => Promise<void>;
-  onClose: () => void;
+  /** 点击保存后提交（父组件更新 uploadTagId） */
+  onSave: (tagId: number | null) => void;
+  /** 点击取消/关闭，不更新父状态 */
+  onCancel: () => void;
+  /** 新建标签：父组件创建并返回新标签 id；弹窗内仅更新临时选择 */
+  onAddNewTag: (name: string) => Promise<number>;
 }
 
 const UploadConfigModal: Component<UploadConfigModalProps> = (props) => {
   const [newTagDraft, setNewTagDraft] = createSignal('');
   const [adding, setAdding] = createSignal(false);
+  /** 弹窗内临时选择，只有保存才写回父组件 */
+  const [localSelectedTagId, setLocalSelectedTagId] = createSignal<number | null>(props.selectedTagId);
 
   const defaultTagId = createMemo(() => props.tags.find((t) => t.isDefault)?.id ?? null);
 
-  /** 实际选中的 tagId：外部传入为 null 时回退到默认标签 */
-  const effectiveTagId = createMemo(() => props.selectedTagId ?? defaultTagId());
+  /** 打开弹窗时同步父状态到本地（取消后保持原状） */
+  createEffect(() => {
+    if (!props.open) return;
+    setLocalSelectedTagId(props.selectedTagId);
+    setNewTagDraft('');
+  });
+
+  /** 未显式选择时，默认选中「未分类」标签（仅影响弹窗内展示） */
+  createEffect(() => {
+    if (!props.open) return;
+    const current = localSelectedTagId();
+    const d = defaultTagId();
+    if (current == null && d != null) setLocalSelectedTagId(d);
+  });
+
+  /** 实际选中的 tagId：本地为空时回退到默认标签 */
+  const effectiveTagId = createMemo(() => localSelectedTagId() ?? defaultTagId());
 
   const selectValue = createMemo(() =>
     effectiveTagId() != null ? String(effectiveTagId()) : ''
@@ -38,20 +58,19 @@ const UploadConfigModal: Component<UploadConfigModalProps> = (props) => {
   );
 
   const handleSelectChange = (value: string) => {
-    props.onUploadTagIdChange(value === '' ? null : Number(value));
+    setLocalSelectedTagId(value === '' ? null : Number(value));
   };
 
-  const handleClose = () => {
-    setNewTagDraft('');
-    props.onClose();
-  };
+  const handleCancel = () => props.onCancel();
+  const handleSave = () => props.onSave(effectiveTagId());
 
   const handleAddNewTag = async () => {
     const trimmed = newTagDraft().trim();
     if (!trimmed) return;
     setAdding(true);
     try {
-      await props.onAddNewTag(trimmed);
+      const newId = await props.onAddNewTag(trimmed);
+      setLocalSelectedTagId(newId);
       setNewTagDraft('');
     } finally {
       setAdding(false);
@@ -76,7 +95,7 @@ const UploadConfigModal: Component<UploadConfigModalProps> = (props) => {
             </h2>
             <button
               type="button"
-              onClick={(e) => { handleClose(); e.currentTarget.blur(); }}
+              onClick={(e) => { handleCancel(); e.currentTarget.blur(); }}
               class="w-8 h-8 rounded-lg flex items-center justify-center text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
               aria-label="关闭"
             >
@@ -116,6 +135,22 @@ const UploadConfigModal: Component<UploadConfigModalProps> = (props) => {
               class="shrink-0 px-4 py-2 rounded-lg border border-[rgb(var(--color-border))] text-sm font-medium text-[rgb(var(--color-text-primary))] hover:bg-[rgb(var(--color-bg-tertiary))] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
             >
               {adding() ? '创建中…' : '新建标签'}
+            </button>
+          </div>
+          <div class="flex justify-end gap-2 mt-4">
+            <button
+              type="button"
+              onClick={(e) => { handleCancel(); e.currentTarget.blur(); }}
+              class="px-3 py-2 text-sm rounded-lg border border-[rgb(var(--color-border))] text-[rgb(var(--color-text-secondary))] hover:bg-[rgb(var(--color-bg-tertiary))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={(e) => { handleSave(); e.currentTarget.blur(); }}
+              class="px-3 py-2 text-sm rounded-lg bg-[rgb(var(--color-primary))] text-white hover:bg-[rgb(var(--color-primary-hover))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
+            >
+              保存
             </button>
           </div>
         </div>

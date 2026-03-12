@@ -17,7 +17,7 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
 }
 
 /**
- * 分页列表（管理端）；前端一次取较多条数做「不分页」展示，再按 updatedAt 降序。
+ * 分页列表（管理端/用户端）；支持 page、size 分段查询，后端 size 上限 500。
  */
 export async function fetchDocumentPage(params: {
   page?: number;
@@ -82,6 +82,16 @@ export async function updateDocument(
 }
 
 /**
+ * 删除文档（仅删数据库记录，后端已处理 chunks 级联删除）。DELETE /api/knowledge/documents/{id}
+ */
+export async function deleteDocument(documentId: number): Promise<void> {
+  const res = await requestWithAuth(`${DOCUMENTS_URL}/${documentId}`, { method: 'DELETE' });
+  const body = await res.json().catch(() => ({})) as { code: number; message?: string };
+  if (res.ok && body.code === 200) return;
+  throw new Error(body.message || `删除失败 ${res.status}`);
+}
+
+/**
  * 从 Content-Disposition 头解析文件名（如 attachment; filename="xxx.docx" 或 filename*=UTF-8''%E6%96%87.docx）
  */
 function parseDownloadFilename(header: string | null): string | undefined {
@@ -117,18 +127,25 @@ export async function openDocumentDownload(documentId: number): Promise<void> {
   }
 }
 
-/**
- * 上传文件到后端（后端写入 MinIO），返回 bucket + objectKey 等信息供创建文档使用。
- */
-export async function uploadDocumentFile(file: File): Promise<{
+/** 单次上传接口返回的单个文件信息（后端统一返回 data 数组） */
+export interface UploadDocumentResultItem {
   bucket: string;
   objectKey: string;
   fileName?: string;
   size?: number;
   contentType?: string;
-}> {
+}
+
+/**
+ * 上传一个或多个文件到后端（后端写入 MinIO），返回数组，每项供创建文档使用。
+ * 请求：POST multipart/form-data，多个 file part；响应：data 为数组（单文件也为 [item]）。
+ */
+export async function uploadDocumentFiles(files: File[]): Promise<UploadDocumentResultItem[]> {
+  if (files.length === 0) return [];
   const formData = new FormData();
-  formData.append('file', file);
+  for (const file of files) {
+    formData.append('file', file);
+  }
   const res = await requestWithAuth(`${API_BASE_URL}/knowledge/documents/upload`, {
     method: 'POST',
     body: formData,
@@ -136,10 +153,27 @@ export async function uploadDocumentFile(file: File): Promise<{
   const body = (await res.json().catch(() => ({}))) as {
     code: number;
     message?: string;
-    data?: { bucket: string; objectKey: string; fileName?: string; size?: number; contentType?: string };
+    data?: UploadDocumentResultItem | UploadDocumentResultItem[];
   };
-  if (res.ok && body.code === 200 && body.data?.bucket && body.data?.objectKey) {
-    return body.data;
+  if (!res.ok || body.code !== 200) {
+    throw new Error(body.message || `上传失败 ${res.status}`);
   }
-  throw new Error(body.message || `上传失败 ${res.status}`);
+  const data = body.data;
+  const list = Array.isArray(data) ? data : data != null ? [data] : [];
+  for (const item of list) {
+    if (!item?.bucket || !item?.objectKey) {
+      throw new Error(body.message || '上传返回数据不完整');
+    }
+  }
+  return list;
+}
+
+/**
+ * 上传单个文件（兼容调用方）。实际请求一次，后端返回 data 数组，取 data[0]。
+ */
+export async function uploadDocumentFile(file: File): Promise<UploadDocumentResultItem> {
+  const list = await uploadDocumentFiles([file]);
+  const item = list[0];
+  if (!item) throw new Error('上传失败');
+  return item;
 }
