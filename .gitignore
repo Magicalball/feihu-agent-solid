@@ -31,6 +31,6 @@ gitignore
 .DS_Store
 Thumbs.db
 
-docs/*
+docs/
 
 systemctl.txt
