@@ -160,6 +160,19 @@ bun run serve
 - **会话**：以会话为单位管理对话；消息与当前选中的 Agent 随会话保存（游客模式存 localStorage）。
 - **Agent**：在 `src/config/agents.ts` 配置，字段包括 `id`、`title`、`description`、`icon`（Solid 组件，如 solid-icons）、`apiPath`。侧边栏展示当前 Agent，无选中时输入区为「点击我选择功能」，点击后弹窗选择。
 
+### Agent 集成配置（config）
+
+Agent 列表与类型定义位于 `src/config/` 与 `src/types/agent.ts`，集成新 Agent 时需遵守以下规则：
+
+- **配置文件**：`src/config/agents.ts` 导出 `agents` 数组；类型为 `Agent[]`，定义在 `src/types/agent.ts`。业务通过 `src/config/index.ts` 统一导出。
+- **字段约定**：
+  - `id`：唯一标识，英文，与后端路由一致（如 `doc-review`、`agent-one`）。
+  - `title`：侧边栏与选择弹窗中的显示名称。
+  - `description`：简要描述，用于选择弹窗展示。
+  - `icon`：来自 `solid-icons` 的组件，签名为 `(props: { class?: string }) => JSX.Element`。
+  - `apiPath`：后端 API 路径，相对路径（如 `/agents/doc-review`），会与 `VITE_API_BASE_URL` 拼接后请求。
+- **新增 Agent**：在 `agents` 数组中追加一项，保证后端已提供对应 `apiPath` 的流式接口；参数与输出由 `parameterService` / `appConfigStore` 与后端 `/parameters` 配置联动。
+
 ### 工作流执行
 
 - **流式模式**：`workflowService.runWorkflowStreaming` 发起请求并消费 SSE，处理 `text_chunk`、`node_started`、`node_finished`、`workflow_finished` 等事件；文本支持 `<think>` 标签解析为深度思考块。
