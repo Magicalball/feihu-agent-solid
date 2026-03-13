@@ -21,6 +21,10 @@ import {
   ShareApiError,
 } from '../services/shareService';
 import type { ShareSnapshot } from '../types/share';
+import {
+  getEditDecisionsForMessage,
+  buildResolvedContentWithColorMarkers,
+} from '../utils/shareContentResolver';
 
 export const [isShareDialogOpen, setIsShareDialogOpen] = createSignal(false);
 export const [shareDialogMode, setShareDialogMode] = createSignal<'initial' | 'exists'>('initial');
@@ -40,12 +44,18 @@ const buildSnapshotContent = (): string => {
     version: 1,
     title: currentSession()?.name || '会话分享',
     sessionCreatedAt: currentSession()?.createdAt,
-    messages: getCurrentMessages().map((item) => ({
-      role: item.role,
-      content: item.content,
-      reasoningContent: item.reasoningContent || '',
-      timestamp: item.timestamp,
-    })),
+    messages: getCurrentMessages().map((item) => {
+      const editDecisions = getEditDecisionsForMessage(item.content, item.id);
+      const resolvedContent = buildResolvedContentWithColorMarkers(item.content, editDecisions);
+      return {
+        role: item.role,
+        content: item.content,
+        reasoningContent: item.reasoningContent || '',
+        timestamp: item.timestamp,
+        ...(editDecisions.length > 0 && { editDecisions }),
+        ...(resolvedContent != null && { resolvedContent }),
+      };
+    }),
   };
   return JSON.stringify(snapshot);
 };

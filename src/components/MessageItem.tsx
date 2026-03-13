@@ -116,9 +116,12 @@ const MessageItem: Component<MessageItemProps> = (props) => {
                     </span>
                   }
                 >
-                  <MarkdownRenderer 
-                    content={props.message.content} 
+                  <MarkdownRenderer
+                    content={props.message.resolvedContent ?? props.message.content}
                     reasoningContent={props.message.reasoningContent}
+                    messageId={props.message.id}
+                    initialEditDecisions={props.message.editDecisions}
+                    contentKind={props.message.resolvedContent != null ? 'resolved' : 'raw'}
                   />
                 </Show>
                 <Show when={showCopyButton()}>

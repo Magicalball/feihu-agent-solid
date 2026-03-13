@@ -414,16 +414,18 @@ const AdminDocumentsSection: Component = () => {
         </button>
       </div>
 
-      {/* 表头固定 + 表体滚动 */}
+      {/* 表头固定 + 表体滚动（外层横向滚动，确保小屏左右滑动时表头与表体同步移动） */}
       <div class="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-primary))] overflow-hidden flex flex-col min-h-0" style={{ 'max-height': 'calc(100vh - 320px)' }}>
-        <div class="shrink-0 grid grid-cols-[minmax(300px,1fr)_120px_150px_150px_100px] gap-3 px-4 py-3 bg-[rgb(var(--color-bg-tertiary))] border-b border-[rgb(var(--color-border))] text-sm font-semibold text-[rgb(var(--color-text-primary))]">
-          <span>标题</span>
-          <span>标签</span>
-          <span>上传时间</span>
-          <span>更新时间</span>
-          <span>操作</span>
-        </div>
-        <div ref={(el) => { listScrollEl = el; }} class="flex-1 min-h-0 overflow-y-auto">
+        <div class="flex-1 min-h-0 overflow-x-auto">
+          <div class="min-w-[920px] flex flex-col min-h-0">
+            <div class="shrink-0 grid grid-cols-[minmax(300px,1fr)_120px_150px_150px_160px] gap-3 px-4 py-3 bg-[rgb(var(--color-bg-tertiary))] border-b border-[rgb(var(--color-border))] text-sm font-semibold text-[rgb(var(--color-text-primary))]">
+              <span>标题</span>
+              <span>标签</span>
+              <span>上传时间</span>
+              <span>更新时间</span>
+              <span>操作</span>
+            </div>
+            <div ref={(el) => { listScrollEl = el; }} class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden" style={{ 'scrollbar-gutter': 'stable' }}>
           <Show
             when={!searchDebouncing()}
             fallback={
@@ -443,7 +445,7 @@ const AdminDocumentsSection: Component = () => {
                   >
                     <For each={sortedList()}>
                       {(doc) => (
-                        <div class="grid grid-cols-[minmax(300px,1fr)_120px_150px_150px_100px] gap-3 px-4 py-2.5 border-b border-[rgb(var(--color-border))] text-sm text-[rgb(var(--color-text-primary))] items-center hover:bg-[rgb(var(--color-bg-tertiary))]">
+                        <div class="grid grid-cols-[minmax(300px,1fr)_120px_150px_150px_160px] gap-3 px-4 py-2.5 border-b border-[rgb(var(--color-border))] text-sm text-[rgb(var(--color-text-primary))] items-center hover:bg-[rgb(var(--color-bg-tertiary))]">
                           <span class="truncate" title={doc.title}>{doc.title}</span>
                           <span class="truncate text-[rgb(var(--color-text-secondary))]">{doc.tagName ?? doc.source ?? '—'}</span>
                           <span class="text-[rgb(var(--color-text-secondary))]">{doc.createdAt ? formatDateTime(doc.createdAt) : '—'}</span>
@@ -490,6 +492,8 @@ const AdminDocumentsSection: Component = () => {
               <div class="px-4 py-8 text-center text-sm text-[rgb(var(--color-text-secondary))]">加载中…</div>
             </Show>
           </Show>
+            </div>
+          </div>
         </div>
       </div>
 

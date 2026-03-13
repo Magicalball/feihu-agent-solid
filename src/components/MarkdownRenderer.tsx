@@ -11,9 +11,24 @@ import {
 } from '../utils/editParser';
 import EditBlock from './EditBlock';
 
+import type { EditBlockDecision } from '../types/message';
+import {
+  SHARE_EDIT_AFTER,
+  SHARE_EDIT_BEFORE,
+  END_SHARE_EDIT,
+} from '../utils/shareContentResolver';
+
 interface MarkdownRendererProps {
   content: string;              // 正式内容
   reasoningContent?: string;     // 深度思考内容
+  /** 消息 ID，传入时可为内部 EditBlock 提供稳定 blockId，避免重挂载导致接受/拒绝状态丢失 */
+  messageId?: string;
+  /** 根节点追加的 class，用于嵌入时保留父级背景（如 EditBlock 内传 bg-transparent） */
+  wrapperClass?: string;
+  /** 分享快照中的编辑块决策，传入时以只读方式渲染 EditBlock（保留红/绿背景，隐藏「修改前/修改后」文字与按钮） */
+  initialEditDecisions?: EditBlockDecision[];
+  /** 为 'resolved' 时 content 为带 SHARE_EDIT_* 标记的串，仅做分段整体渲染并保留红/绿背景（分享页用） */
+  contentKind?: 'raw' | 'resolved';
 }
 
 // 转义 HTML 特殊字符
@@ -86,31 +101,9 @@ const renderMarkdownToHtml = (content: string): string => {
     return savePlaceholder(quoteHtml);
   });
 
-  // 4. 转义剩余的 HTML 特殊字符
-  html = escapeHtml(html);
-
-  // 5. 粗体（在转义后处理，使用转义后的符号）
-  html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>');
-  html = html.replace(/__(.+?)__/g, '<strong class="font-semibold">$1</strong>');
-
-  // 6. 斜体
-  html = html.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em class="italic">$1</em>');
-  html = html.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em class="italic">$1</em>');
-
-  // 7. 链接（转义后的 URL 需要还原）
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) => {
-    return `<a href="${url}" class="text-[rgb(var(--color-primary))] hover:underline" target="_blank" rel="noopener noreferrer">${text}</a>`;
-  });
-
-  // 8. 标题（从小到大处理，避免 ## 被 # 匹配）
-  html = html.replace(/^#### (.+)$/gm, '<h4 class="text-base font-semibold mt-3 mb-1.5">$1</h4>');
-  html = html.replace(/^### (.+)$/gm, '<h3 class="text-lg font-semibold mt-4 mb-2">$1</h3>');
-  html = html.replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mt-4 mb-2">$1</h2>');
-  html = html.replace(/^# (.+)$/gm, '<h1 class="text-2xl font-semibold mt-4 mb-2">$1</h1>');
-
-  // 9. 表格（识别标准 Markdown 表格块）
+  // 4. 表格（在转义前处理，以便单元格内 <br> 等可保留为换行；识别标准 Markdown 表格块）
   html = html.replace(/((?:^\|.*\|\s*\n?)+)/gm, (block) => {
-    const lines = block.trimEnd().split('\n').map(line => line.trim());
+    const lines = block.trimEnd().split('\n').map((line) => line.trim());
     if (lines.length < 2) return block;
 
     const headerLine = lines[0];
@@ -125,7 +118,7 @@ const renderMarkdownToHtml = (content: string): string => {
     if (dataLines.length === 0) return block;
 
     const splitRow = (line: string) =>
-      line.trim().slice(1, -1).split('|').map(cell => cell.trim());
+      line.trim().slice(1, -1).split('|').map((cell) => cell.trim());
 
     const headerCells = splitRow(headerLine);
     const alignCells = splitRow(alignLine);
@@ -139,56 +132,95 @@ const renderMarkdownToHtml = (content: string): string => {
       return 'text-left';
     };
 
-    const safeCellText = (text: string) => text;
+    // 单元格安全输出：转义 HTML 但保留 <br> 以支持换行显示
+    const safeCellText = (text: string) =>
+      escapeHtml(text).replace(/&lt;br\s*\/?&gt;/gi, '<br>');
 
-    const thead = `<thead><tr class="bg-[rgb(var(--color-bg-tertiary))]">` +
-      headerCells.map((cell, idx) =>
-        `<th class="px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)}">${safeCellText(cell)}</th>`
-      ).join('') +
+    const thead =
+      `<thead><tr class="bg-[rgb(var(--color-bg-tertiary))]">` +
+      headerCells
+        .map(
+          (cell, idx) =>
+            `<th class="px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)}">${safeCellText(cell)}</th>`
+        )
+        .join('') +
       `</tr></thead>`;
 
-    const tbodyRows = dataLines.map(line => {
-      const cells = splitRow(line);
-      const tds = headerCells.map((_, idx) => {
-        const cell = cells[idx] ?? '';
-        return `<td class="px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)} align-top">${safeCellText(cell)}</td>`;
-      }).join('');
-      return `<tr>${tds}</tr>`;
-    }).join('');
+    const tbodyRows = dataLines
+      .map((line) => {
+        const cells = splitRow(line);
+        const tds = headerCells
+          .map(
+            (_, idx) =>
+              `<td class="px-2 py-1 border border-[rgb(var(--color-border-subtle))] ${getAlignClass(idx)} align-top">${safeCellText(cells[idx] ?? '')}</td>`
+          )
+          .join('');
+        return `<tr>${tds}</tr>`;
+      })
+      .join('');
 
     const tableHtml =
       `<div class="overflow-x-auto my-2">` +
-        `<table class="w-full text-xs sm:text-sm border-collapse border border-[rgb(var(--color-border-subtle))]">` +
-          thead +
-          `<tbody>${tbodyRows}</tbody>` +
-        `</table>` +
+      `<table class="w-full text-xs sm:text-sm border-collapse border border-[rgb(var(--color-border-subtle))]">` +
+      thead +
+      `<tbody>${tbodyRows}</tbody>` +
+      `</table>` +
       `</div>`;
 
     return savePlaceholder(tableHtml);
   });
 
-  // 10. 无序列表（连续的列表项包裹在一个 ul 中）
+  // 5. 保护 <br>/<br/> 为占位符，避免被下一步转义，以便表格内外都能正确换行
+  html = html.replace(/<br\s*\/?>/gi, () => savePlaceholder('<br>'));
+
+  // 6. 转义剩余的 HTML 特殊字符
+  html = escapeHtml(html);
+
+  // 7. 粗体（在转义后处理，使用转义后的符号）
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>');
+  html = html.replace(/__(.+?)__/g, '<strong class="font-semibold">$1</strong>');
+
+  // 8. 斜体
+  html = html.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em class="italic">$1</em>');
+  html = html.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em class="italic">$1</em>');
+
+  // 9. 链接（转义后的 URL 需要还原）
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) => {
+    return `<a href="${url}" class="text-[rgb(var(--color-primary))] hover:underline" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  });
+
+  // 10. 标题（从小到大处理，避免 ## 被 # 匹配）
+  html = html.replace(/^#### (.+)$/gm, '<h4 class="text-base font-semibold mt-3 mb-1.5">$1</h4>');
+  html = html.replace(/^### (.+)$/gm, '<h3 class="text-lg font-semibold mt-4 mb-2">$1</h3>');
+  html = html.replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mt-4 mb-2">$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h1 class="text-2xl font-semibold mt-4 mb-2">$1</h1>');
+
+  // 11. 无序列表（连续的列表项包裹在一个 ul 中）
   html = html.replace(/(?:^[-*] .+$\n?)+/gm, (match) => {
-    const items = match.trim().split('\n')
-      .filter(line => /^[-*] /.test(line))
-      .map(line => `<li class="ml-4">${line.replace(/^[-*] /, '')}</li>`)
+    const items = match
+      .trim()
+      .split('\n')
+      .filter((line) => /^[-*] /.test(line))
+      .map((line) => `<li class="ml-4">${line.replace(/^[-*] /, '')}</li>`)
       .join('');
     return `<ul class="list-disc my-2">${items}</ul>`;
   });
 
-  // 11. 有序列表（连续的列表项包裹在一个 ol 中）
+  // 12. 有序列表（连续的列表项包裹在一个 ol 中）
   html = html.replace(/(?:^\d+\. .+$\n?)+/gm, (match) => {
-    const items = match.trim().split('\n')
-      .filter(line => /^\d+\. /.test(line))
-      .map(line => `<li class="ml-4">${line.replace(/^\d+\. /, '')}</li>`)
+    const items = match
+      .trim()
+      .split('\n')
+      .filter((line) => /^\d+\. /.test(line))
+      .map((line) => `<li class="ml-4">${line.replace(/^\d+\. /, '')}</li>`)
       .join('');
     return `<ol class="list-decimal my-2">${items}</ol>`;
   });
 
-  // 12. 恢复占位符
+  // 13. 恢复占位符（含代码块、表格、<br> 等）
   html = restorePlaceholders(html);
 
-  // 13. 换行（保留段落结构）
+  // 14. 换行（保留段落结构）
   html = html.replace(/\n/g, '<br>');
 
   return html;
@@ -246,6 +278,8 @@ const ReasoningBlock: Component<ReasoningBlockProps> = (props) => {
 interface TableWithEditBlocksProps {
   tableBlock: string;
   editBlocks: EditBlockData[];
+  initialEditDecisions?: EditBlockDecision[];
+  readonly?: boolean;
 }
 
 const TableWithEditBlocks: Component<TableWithEditBlocksProps> = (props) => {
@@ -317,6 +351,8 @@ const TableWithEditBlocks: Component<TableWithEditBlocksProps> = (props) => {
                                 context={block.context}
                                 result={block.result}
                                 description={block.description}
+                                readonly={props.readonly}
+                                initialDecision={props.initialEditDecisions?.[blockIndex]}
                               />
                             ) : (
                               <span class="text-[rgb(var(--color-text-tertiary))]">—</span>
@@ -339,12 +375,46 @@ const TableWithEditBlocks: Component<TableWithEditBlocksProps> = (props) => {
   );
 };
 
+/** 解析带 SHARE_EDIT_* 标记的已解析内容为分段（分享页整体渲染用） */
+const parseResolvedContentSegments = (
+  content: string
+): Array<{ type: 'markdown' | 'edit-before' | 'edit-after'; content: string }> => {
+  const segments: Array<{ type: 'markdown' | 'edit-before' | 'edit-after'; content: string }> = [];
+  const esc = (s: string) => s.replace(/\x00/g, '\\x00');
+  const re = new RegExp(
+    `(${esc(SHARE_EDIT_AFTER)}|${esc(SHARE_EDIT_BEFORE)})\\n?([\\s\\S]*?)${esc(END_SHARE_EDIT)}`,
+    'g'
+  );
+  let lastEnd = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(content)) !== null) {
+    if (m.index > lastEnd) {
+      const raw = content.slice(lastEnd, m.index);
+      if (raw.trim()) segments.push({ type: 'markdown', content: raw });
+    }
+    const isAfter = m[1] === SHARE_EDIT_AFTER;
+    segments.push({ type: isAfter ? 'edit-after' : 'edit-before', content: m[2] ?? '' });
+    lastEnd = re.lastIndex;
+  }
+  if (lastEnd < content.length) {
+    const raw = content.slice(lastEnd);
+    if (raw.trim()) segments.push({ type: 'markdown', content: raw });
+  }
+  return segments;
+};
+
 // Markdown 渲染器
 const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
   const [isReasoningExpanded, setIsReasoningExpanded] = createSignal(false);
 
   const hasReasoning = createMemo(() => {
     return !!(props.reasoningContent && props.reasoningContent.trim());
+  });
+
+  // 分享页：带颜色标记的已解析内容，分段整体渲染
+  const resolvedSegments = createMemo(() => {
+    if (props.contentKind !== 'resolved') return [];
+    return parseResolvedContentSegments(props.content);
   });
 
   // 提取 edit 块（在渲染之前）
@@ -419,8 +489,58 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
     return <div innerHTML={html} />;
   };
 
+  const rootClass = () =>
+    [props.wrapperClass, 'prose prose-sm max-w-full wrap-break-words'].filter(Boolean).join(' ');
+
+  // 分享页：已解析带标记内容，分段整体渲染并保留红/绿背景
+  if (props.contentKind === 'resolved') {
+    const segs = resolvedSegments();
+    if (segs.length === 0 && props.content.trim()) {
+      return (
+        <div class={rootClass()}>
+          <div innerHTML={renderMarkdownToHtml(props.content)} />
+        </div>
+      );
+    }
+    return (
+      <div class={rootClass()}>
+        <For each={segs}>
+          {(seg) => (
+            <>
+              <Show when={seg.type === 'markdown'}>
+                <div innerHTML={renderMarkdownToHtml(seg.content)} />
+              </Show>
+              <Show when={seg.type === 'edit-before'}>
+                <div
+                  class="my-3 p-2 sm:p-3 bg-red-50 border border-red-200 rounded-none"
+                  role="region"
+                  aria-label="修改前的内容"
+                >
+                  <div class="text-sm text-[rgb(var(--color-text-primary))] wrap-break-word">
+                    <div innerHTML={renderMarkdownToHtml(seg.content)} />
+                  </div>
+                </div>
+              </Show>
+              <Show when={seg.type === 'edit-after'}>
+                <div
+                  class="my-3 p-2 sm:p-3 bg-[#f0fdf4] border border-green-200 rounded-none"
+                  role="region"
+                  aria-label="修改后的内容"
+                >
+                  <div class="text-sm text-[rgb(var(--color-text-primary))] wrap-break-word">
+                    <div innerHTML={renderMarkdownToHtml(seg.content)} />
+                  </div>
+                </div>
+              </Show>
+            </>
+          )}
+        </For>
+      </div>
+    );
+  }
+
   return (
-    <div class="prose prose-sm max-w-full wrap-break-words">
+    <div class={rootClass()}>
       {/* 渲染深度思考块（如果存在）- 放在最上方 */}
       <Show when={hasReasoning()}>
         <ReasoningBlock 
@@ -459,16 +579,26 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
               <TableWithEditBlocks
                 tableBlock={segment.tableBlock!}
                 editBlocks={editParseResult().editBlocks}
+                initialEditDecisions={props.initialEditDecisions}
+                readonly={props.initialEditDecisions != null}
               />
             </Show>
             <Show when={segment.type === 'edit' && segment.blockIndex !== undefined}>
               {(() => {
                 const block = editParseResult().editBlocks[segment.blockIndex!];
+                const blockIndex = segment.blockIndex!;
+                const blockId =
+                  props.messageId != null ? `${props.messageId}-edit-${blockIndex}` : undefined;
+                const readonly = props.initialEditDecisions != null;
+                const initialDecision = props.initialEditDecisions?.[blockIndex];
                 return (
                   <EditBlock
+                    blockId={readonly ? undefined : blockId}
                     context={block.context}
                     result={block.result}
                     description={block.description}
+                    readonly={readonly}
+                    initialDecision={initialDecision}
                   />
                 );
               })()}

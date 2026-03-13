@@ -229,10 +229,10 @@ const DocumentSearchView: Component<DocumentSearchViewProps> = (props) => {
             <div class="overflow-x-auto">
               <table class="w-full border-collapse text-sm">
                 <thead>
-                  <tr class="bg-[rgb(var(--color-bg-tertiary))] border-b border-[rgb(var(--color-border))] text-left text-[rgb(var(--color-text-primary))] font-semibold sticky top-0 z-[1]">
-                    <th class="px-4 py-3 min-w-[200px]">标题</th>
-                    <th class="px-4 py-3 w-[120px]">标签</th>
-                    <th class="px-4 py-3 w-[100px]">操作</th>
+                  <tr class="border-b border-[rgb(var(--color-border))] text-left text-[rgb(var(--color-text-primary))] font-semibold">
+                    <th class="px-4 py-3 min-w-[200px] bg-[rgb(var(--color-bg-tertiary))] sticky top-0 z-[1]">标题</th>
+                    <th class="px-4 py-3 w-[120px] bg-[rgb(var(--color-bg-tertiary))] sticky top-0 z-[1]">标签</th>
+                    <th class="px-4 py-3 w-[100px] bg-[rgb(var(--color-bg-tertiary))] sticky top-0 z-[1]">操作</th>
                   </tr>
                 </thead>
                 <tbody class="text-[rgb(var(--color-text-primary))]">

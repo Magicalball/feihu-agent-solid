@@ -1,16 +1,17 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, createMemo, createEffect, onCleanup } from 'solid-js';
-import { uploadFile, isValidUrl } from '../services/fileService';
-import { addFileById, addFileByUrl, setUploadingFile } from '../stores/fileStore';
+import { uploadFile } from '../services/fileService';
+// import { isValidUrl } from '../services/fileService'; // URL 上传已注释
+import { addFileById, setUploadingFile } from '../stores/fileStore';
+// import { addFileByUrl } from '../stores/fileStore'; // URL 上传已注释
 import { getDocumentTransferMethods } from '../stores/appConfigStore';
 import { selectedAgent } from '../stores/agentStore';
 import { showToast } from '../stores/toastStore';
-import { getFileTypeByExtension } from '../constants';
+// import { getFileTypeByExtension } from '../constants'; // URL 上传已注释
 import {
-  TOAST_FILE_TYPE_DOCS_ONLY,
+  // TOAST_FILE_TYPE_DOCS_ONLY, // URL 上传已注释
   TOAST_FILE_UPLOAD_SUCCESS,
-  TOAST_URL_FORMAT_INVALID,
-  TOAST_VALID_URL_REQUIRED,
+  // TOAST_URL_FORMAT_INVALID, TOAST_VALID_URL_REQUIRED, // URL 上传已注释
 } from '../constants/copy';
 
 interface FileUploadMenuProps {
@@ -19,7 +20,7 @@ interface FileUploadMenuProps {
 
 const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
   const [isOpen, setIsOpen] = createSignal(false);
-  const [urlInput, setUrlInput] = createSignal('');
+  // const [urlInput, setUrlInput] = createSignal(''); // URL 上传已注释
   const [isUploading, setIsUploading] = createSignal(false);
   
   let buttonRef: HTMLButtonElement | undefined;
@@ -57,7 +58,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
 
   const supportsLocalFile = createMemo(() => transferMethods().includes('local_file'));
 
-  const supportsRemoteUrl = createMemo(() => transferMethods().includes('remote_url'));
+  // const supportsRemoteUrl = createMemo(() => transferMethods().includes('remote_url')); // URL 上传已注释
 
   const hasAgent = createMemo(() => selectedAgent() != null);
 
@@ -90,30 +91,28 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
     input.click();
   };
 
-  const handleUrlUpload = () => {
-    const url = urlInput().trim();
-    if (!url) {
-      showToast(TOAST_VALID_URL_REQUIRED, 'warning', 3000);
-      return;
-    }
-    if (!isValidUrl(url)) {
-      showToast(TOAST_URL_FORMAT_INVALID, 'error', 3000);
-      return;
-    }
-
-    // 客户端前置检查：根据 URL 扩展名判断是否为图片类型（仅提示，最终由服务端验证）
-    const fileType = getFileTypeByExtension(url);
-    if (fileType === 'image') {
-      showToast(TOAST_FILE_TYPE_DOCS_ONLY, 'error', 4000);
-      return;
-    }
-
-    addFileByUrl(url);
-    setUrlInput('');
-    props.onFileAdded?.();
-    setIsOpen(false);
-    showToast(TOAST_FILE_UPLOAD_SUCCESS, 'success', 2000);
-  };
+  // URL 上传已注释
+  // const handleUrlUpload = () => {
+  //   const url = urlInput().trim();
+  //   if (!url) {
+  //     showToast(TOAST_VALID_URL_REQUIRED, 'warning', 3000);
+  //     return;
+  //   }
+  //   if (!isValidUrl(url)) {
+  //     showToast(TOAST_URL_FORMAT_INVALID, 'error', 3000);
+  //     return;
+  //   }
+  //   const fileType = getFileTypeByExtension(url);
+  //   if (fileType === 'image') {
+  //     showToast(TOAST_FILE_TYPE_DOCS_ONLY, 'error', 4000);
+  //     return;
+  //   }
+  //   addFileByUrl(url);
+  //   setUrlInput('');
+  //   props.onFileAdded?.();
+  //   setIsOpen(false);
+  //   showToast(TOAST_FILE_UPLOAD_SUCCESS, 'success', 2000);
+  // };
 
   return (
     <div class="relative shrink-0">
@@ -189,6 +188,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
               本地上传文件
             </button>
           </Show>
+          {/* URL 上传已注释
           <Show when={supportsLocalFile() && supportsRemoteUrl()}>
             <div class="border-t border-[rgb(var(--color-border))] my-1.5"></div>
           </Show>
@@ -239,6 +239,7 @@ const FileUploadMenu: Component<FileUploadMenuProps> = (props) => {
               </button>
             </div>
           </Show>
+          */}
         </div>
       </Show>
     </div>

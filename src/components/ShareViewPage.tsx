@@ -46,6 +46,8 @@ const parseSnapshotContent = (raw: string): ParsedSnapshot => {
         content?: string;
         reasoningContent?: string;
         timestamp?: number;
+        editDecisions?: import('../types/message').EditBlockDecision[];
+        resolvedContent?: string;
       }>;
     };
     const messages = (parsed.messages || [])
@@ -56,6 +58,8 @@ const parseSnapshotContent = (raw: string): ParsedSnapshot => {
         content: item.content || '',
         reasoningContent: item.reasoningContent || undefined,
         timestamp: item.timestamp || Date.now(),
+        editDecisions: item.editDecisions,
+        resolvedContent: item.resolvedContent,
       }));
     return {
       sessionCreatedAt: parsed.sessionCreatedAt,

@@ -140,6 +140,9 @@ const ChatInput: Component<ChatInputProps> = (props) => {
       );
       const userId = getOrCreateUserId();
 
+      // 一旦开始向后端发起任务，即视为这批文件已“用完”，先清空上传文件展示
+      clearFiles();
+
       await runWorkflowStreaming(
         {
           inputs,
@@ -151,7 +154,6 @@ const ChatInput: Component<ChatInputProps> = (props) => {
         sid
       );
 
-      clearFiles();
       await syncSessionMessages(sid);
     } catch (error) {
       if (controller.signal.aborted) {

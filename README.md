@@ -9,7 +9,11 @@
 - **Agent 选择**：侧边栏展示当前 Agent，弹窗选择功能（文档评审、Agent 模式等）
 - **文件上传**：本地文件上传与远程 URL，支持文档/图片/音频/视频等；与 workflow 参数配置联动
 - **消息与展示**：Markdown 渲染、深度思考块（可展开/收起）、edit 块解析与展示
-- **用户与认证**：游客模式（本地用户 ID）、登录/登出、Token 与用户信息持久化
+- **会话分享**：生成分享链接、分享页只读查看（`/s/:token`），支持编辑块决策与红/绿颜色、整体 Markdown 渲染（见 [docs/share-final-render-plan.md](docs/share-final-render-plan.md)）
+- **管理后台**：`/admin` 入口、文档管理、上传配置等（需登录且具备后台权限）
+- **设置与账号**：设置面板/抽屉、账号信息、关于与更新说明
+- **知识库/文档**：文档检索视图、标签与知识库相关能力
+- **用户与认证**：游客模式（本地用户 ID）、登录/登出、Token 与用户信息持久化；支持企业微信授权登录
 
 ## 技术栈
 
@@ -33,10 +37,28 @@ src/
 │   ├── MarkdownRenderer.tsx # Markdown + 深度思考块 + edit 块
 │   ├── EditBlock.tsx     # 编辑块展示
 │   ├── FileUploadMenu.tsx   # 文件上传菜单
+│   ├── ShareViewPage.tsx # 分享页（只读查看 /s/:token）
+│   ├── ShareDialog.tsx   # 创建分享弹窗
+│   ├── DocumentSearchView.tsx # 文档检索视图
+│   ├── AdminDashboardPage.tsx # 管理后台页
+│   ├── GlobalNoticeModal.tsx  # 全局公告弹窗
+│   ├── DateTimeDisplay.tsx    # 日期时间展示
+│   ├── SettingsSheet.tsx # 设置面板
+│   ├── SettingsDrawer.tsx    # 设置抽屉
+│   ├── SettingsPanel.tsx # 设置面板容器
+│   ├── SettingsContent.tsx   # 设置内容
 │   ├── WelcomeScreen.tsx # 欢迎页（首次进入）
 │   ├── LoginPage.tsx     # 登录页
 │   ├── HistoryConfirmModal.tsx # 历史确认弹窗（兼容用）
-│   └── Toast.tsx         # 全局提示
+│   ├── Toast.tsx         # 全局提示
+│   ├── admin/            # 管理后台子组件
+│   │   ├── AdminDocumentsSection.tsx
+│   │   └── UploadConfigModal.tsx
+│   ├── settings/         # 设置子组件
+│   │   ├── AboutSection.tsx
+│   │   └── AccountSection.tsx
+│   └── ui/
+│       └── Select.tsx
 ├── services/             # 业务逻辑与接口
 │   ├── workflowService.ts  # 工作流执行（流式/阻塞）、inputs 构建、<think> 解析
 │   ├── sessionService.ts  # 会话本地存储（CRUD、消息读写）
@@ -44,9 +66,15 @@ src/
 │   ├── parameterService.ts # Agent 参数配置拉取
 │   ├── userService.ts     # 用户 ID（游客）
 │   ├── authService.ts     # 登录/登出/Token/校验
+│   ├── shareService.ts    # 分享 API（创建/拉取公开分享）
+│   ├── navigation.ts      # 路径与分享 token 解析（isSharePath、getShareTokenFromPath）
+│   ├── adminAccess.ts    # 管理后台权限校验
+│   ├── knowledgeService.ts # 知识库接口
+│   ├── tagService.ts     # 标签接口
+│   ├── conversationService.ts # 会话相关接口
+│   ├── chatService.ts    # 聊天相关接口
 │   ├── config.ts          # API 基础地址与鉴权头
-│   ├── request.ts         # 请求封装
-│   └── chatService.ts     # 聊天相关接口（若需）
+│   └── request.ts         # 请求封装
 ├── stores/               # 状态管理（Solid signals/store）
 │   ├── sessionStore.ts   # 会话列表、当前会话、切换/创建/删除/重命名、初始化
 │   ├── chatStore.ts      # 当前会话消息、流式占位与追加、上下文截断
@@ -54,8 +82,12 @@ src/
 │   ├── appConfigStore.ts # 应用参数配置（文本/文件变量等）
 │   ├── fileStore.ts      # 已选文件、上传中状态
 │   ├── appStore.ts       # 页面路由、用户 profile、登录弹窗
+│   ├── shareStore.ts     # 分享创建与状态
+│   ├── editBlockStore.ts # 编辑块决策（每条消息的修改前/修改后选择）
+│   ├── globalNoticeStore.ts # 全局公告
 │   └── toastStore.ts     # 全局 Toast
 ├── config/
+│   ├── index.ts          # 统一导出
 │   └── agents.ts         # Agent 列表（id、title、description、icon、apiPath）
 ├── types/                # 类型定义
 │   ├── workflow.ts
@@ -63,14 +95,23 @@ src/
 │   ├── message.ts
 │   ├── session.ts
 │   ├── parameter.ts
-│   └── auth.ts
+│   ├── auth.ts
+│   ├── share.ts
+│   ├── knowledge.ts
+│   └── knowledgeTag.ts
 ├── constants/            # 常量
 │   ├── api.ts
+│   ├── index.ts
 │   ├── storage.ts        # 存储键名、版本
 │   ├── limits.ts         # 输入长度、上下文条数等
-│   └── fileTypes.ts
+│   ├── fileTypes.ts
+│   ├── globalNotice.ts   # 全局公告配置
+│   ├── changelog.ts      # 更新说明
+│   └── copy.ts           # 文案常量
 └── utils/
-    └── editParser.ts     # edit 块解析（占位符与块提取）
+    ├── editParser.ts     # edit 块解析（占位符与块提取）
+    ├── shareContentResolver.ts # 分享快照解析、带颜色标记内容构建（getEditDecisionsForMessage、buildResolvedContentWithColorMarkers）
+    └── wechatWork.ts     # 企业微信 URL/code 处理
 ```
 
 ## 配置
@@ -80,9 +121,12 @@ src/
 ```env
 # API 基础地址（可选，默认：http://localhost:2233/api）
 VITE_API_BASE_URL=http://localhost:2233/api
+
+# 分享页前端基地址（可选，生成分享链接时使用）
+VITE_SHARE_WEB_BASE_URL=https://your-domain.com
 ```
 
-未配置时使用默认值 `http://localhost:2233/api`（需与后端代理一致）。
+未配置时 `VITE_API_BASE_URL` 使用默认值 `http://localhost:2233/api`（需与后端代理一致）；`VITE_SHARE_WEB_BASE_URL` 为可选，用于分享链接的域名。
 
 ## 安装与运行
 
@@ -126,6 +170,19 @@ bun run serve
 - 传输方式：`local_file`（先上传拿 `upload_file_id`）、`remote_url`。
 - 文件变量与类型限制由 `parameterService` / `appConfigStore` 与后端参数配置决定。
 
+### 分享
+
+- 分享由 `shareStore` / `shareService` 创建；快照含原始 content 与每条消息的 `editDecisions`。
+- 分享页用 `shareContentResolver` 做带颜色标记的解析（`getEditDecisionsForMessage`、`buildResolvedContentWithColorMarkers`），`ShareViewPage` 整体渲染；路由由 `navigation.isSharePath` / `getShareTokenFromPath` 识别（如 `/s/:token`）。
+
+### 管理后台
+
+- `/admin` 需登录且具备后台权限；`adminAccess` 负责校验。管理后台页提供文档管理、上传配置等能力。
+
+### 编辑块
+
+- `editBlockStore` 存每条消息的编辑块决策（修改前/修改后选择）；分享时通过 `getEditDecisionsForMessage` 写入快照，分享页还原红/绿展示。
+
 ### 规范
 
 项目遵循 `rules/` 下 Solid 规则（核心原则、状态、副作用、组件、样式与动效），例如：逻辑下沉到 stores/services、组件声明式渲染、条件用 `<Show>`/列表用 `<For>`、流式追加用 `produce` 等。
@@ -135,3 +192,8 @@ bun run serve
 - [SolidJS 文档](https://docs.solidjs.com/)
 - [Tailwind 文档](https://tailwindcss.com/docs/installation/using-vite)
 - [Bun 官网](https://bun.com/)
+- **项目文档**：[Agent平台使用文档.md](Agent平台使用文档.md)（用户向）；`docs/` 下设计/方案文档（如 [share-final-render-plan.md](docs/share-final-render-plan.md)、[需求设计文档.md](docs/需求设计文档.md)）供开发参考。
+
+## 部署
+
+构建产物在 `dist/`，可部署到任意静态托管或配合 Nginx 等反向代理。`deploy/` 目录下有 Nginx 配置示例（如 `nginx-images-fonts.conf`、`nginx-doc-proxy.conf`）供参考。
