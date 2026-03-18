@@ -46,6 +46,7 @@ const parseSnapshotContent = (raw: string): ParsedSnapshot => {
         content?: string;
         reasoningContent?: string;
         timestamp?: number;
+        attachedFileNames?: string[];
         editDecisions?: import('../types/message').EditBlockDecision[];
         resolvedContent?: string;
       }>;
@@ -58,6 +59,7 @@ const parseSnapshotContent = (raw: string): ParsedSnapshot => {
         content: item.content || '',
         reasoningContent: item.reasoningContent || undefined,
         timestamp: item.timestamp || Date.now(),
+        attachedFileNames: item.attachedFileNames,
         editDecisions: item.editDecisions,
         resolvedContent: item.resolvedContent,
       }));

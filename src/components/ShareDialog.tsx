@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js';
-import { Show, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, on } from 'solid-js';
 import { TOAST_SESSION_NAME_EMPTY } from '../constants/copy';
 import { showToast } from '../stores/toastStore';
 
@@ -61,12 +61,33 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
     setRenameDraft('');
   };
 
+  /** 若正在编辑名称，则先清空草稿并退出编辑（不保存）；不阻断后续逻辑 */
+  const resetRenameState = () => {
+    if (isEditingName()) cancelRename();
+  };
+
+  // 关闭/重开弹窗时，清空未确认的草稿；默认“不确定”即取消
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open) {
+          setShowDeleteConfirm(false);
+          cancelRename();
+        }
+      }
+    )
+  );
+
   return (
     <>
       <Show when={props.open}>
         <div
           class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
-          onClick={props.onClose}
+          onClick={() => {
+            resetRenameState();
+            props.onClose();
+          }}
         />
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
           <div
@@ -149,7 +170,10 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
                 。
                 <button
                   type="button"
-                  onClick={() => setShowDeleteConfirm(true)}
+                  onClick={() => {
+                    resetRenameState();
+                    setShowDeleteConfirm(true);
+                  }}
                   class="underline decoration-2 underline-offset-2 text-[rgb(var(--color-text-primary))]
                          hover:text-[rgb(var(--color-primary))] cursor-pointer"
                 >
@@ -162,7 +186,10 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
             <div class="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={props.onClose}
+                onClick={() => {
+                  resetRenameState();
+                  props.onClose();
+                }}
                 class="px-4 py-2 rounded-xl bg-white/60 hover:bg-white/80 border border-white/30
                        text-sm text-[rgb(var(--color-text-primary))]
                        transition-all duration-150 ease
@@ -177,7 +204,10 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
                   <button
                     type="button"
                     disabled={props.loading}
-                    onClick={props.onCopyShareLink}
+                    onClick={() => {
+                      resetRenameState();
+                      props.onCopyShareLink();
+                    }}
                     class="px-4 py-2 rounded-xl bg-[rgb(var(--color-primary))] hover:bg-[rgb(var(--color-primary-hover))]
                            text-sm text-white font-semibold
                            transition-all duration-150 ease
@@ -192,7 +222,10 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
                 <button
                   type="button"
                   disabled={props.loading}
-                  onClick={props.onRefreshShareLink}
+                  onClick={() => {
+                    resetRenameState();
+                    props.onRefreshShareLink();
+                  }}
                   class="px-4 py-2 rounded-xl bg-[rgb(var(--color-primary))] hover:bg-[rgb(var(--color-primary-hover))]
                          text-sm text-white font-semibold
                          transition-all duration-150 ease

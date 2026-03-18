@@ -14,7 +14,7 @@ const SHARES_API_URL = `${API_BASE_URL}/shares`;
 /** 公开分享数据请求基路径：同源部署（相对 /api）时用 /api/public 由 Nginx 转后端 /s/，避免与前端路由 /s/:token 冲突；绝对 URL 时仍用原 host 的 /s/ */
 const PUBLIC_SHARE_API_BASE = API_BASE_URL.startsWith('http')
   ? API_BASE_URL.replace(/\/api$/, '')
-  : '/api/public';
+  : '/api';
 const SHARE_WEB_BASE_URL = (import.meta.env.VITE_SHARE_WEB_BASE_URL as string | undefined)?.replace(/\/$/, '');
 
 export class ShareApiError extends Error {
@@ -54,6 +54,17 @@ export async function createShare(payload: CreateShareRequest): Promise<ShareSna
     body: JSON.stringify(payload),
   });
   return parseDataOrThrow<ShareSnapshot>(res);
+}
+
+export async function findMyShareByConversationTurn(
+  conversationId: number,
+  turnId: string
+): Promise<ShareSnapshot | null> {
+  const res = await requestWithAuth(
+    `${SHARES_API_URL}/by-turn?conversationId=${conversationId}&turnId=${encodeURIComponent(turnId)}`,
+    { method: 'GET' }
+  );
+  return parseDataOrThrow<ShareSnapshot | null>(res);
 }
 
 export async function getMyShares(page = 0, size = 20): Promise<SharePageResult> {

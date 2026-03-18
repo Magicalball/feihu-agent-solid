@@ -16,6 +16,7 @@ import {
 import {
   buildShareViewUrl,
   createShare,
+  findMyShareByConversationTurn,
   findMyShareByConversationId,
   revokeShare,
   ShareApiError,
@@ -30,6 +31,7 @@ export const [isShareDialogOpen, setIsShareDialogOpen] = createSignal(false);
 export const [shareDialogMode, setShareDialogMode] = createSignal<'initial' | 'exists'>('initial');
 export const [isShareDialogLoading, setIsShareDialogLoading] = createSignal(false);
 export const [existingShare, setExistingShare] = createSignal<ShareSnapshot | null>(null);
+const [shareTargetAssistantMessageId, setShareTargetAssistantMessageId] = createSignal<string | null>(null);
 
 const getActiveConversationId = (): number | null => {
   const sid = currentSession()?.id;
@@ -60,6 +62,46 @@ const buildSnapshotContent = (): string => {
   return JSON.stringify(snapshot);
 };
 
+const buildSnapshotContentForTurn = (targetAssistantMessageId: string): string => {
+  const messages = getCurrentMessages();
+  const assistantIndex = messages.findIndex(
+    (m) => m.role === 'assistant' && m.id === targetAssistantMessageId
+  );
+  if (assistantIndex < 0) return buildSnapshotContent();
+
+  let userMessage = null as (typeof messages)[number] | null;
+  for (let i = assistantIndex - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user') {
+      userMessage = messages[i];
+      break;
+    }
+  }
+
+  const assistantMessage = messages[assistantIndex];
+  const picked = [userMessage, assistantMessage].filter(Boolean) as Array<(typeof messages)[number]>;
+
+  const snapshot = {
+    version: 1,
+    title: currentSession()?.name || '会话分享',
+    sessionCreatedAt: currentSession()?.createdAt,
+    messages: picked.map((item) => {
+      const editDecisions = getEditDecisionsForMessage(item.content, item.id);
+      const resolvedContent = buildResolvedContentWithColorMarkers(item.content, editDecisions);
+      return {
+        role: item.role,
+        content: item.content,
+        reasoningContent: item.reasoningContent || '',
+        timestamp: item.timestamp,
+        ...(item.role === 'user' &&
+          item.attachedFileNames?.length && { attachedFileNames: item.attachedFileNames }),
+        ...(editDecisions.length > 0 && { editDecisions }),
+        ...(resolvedContent != null && { resolvedContent }),
+      };
+    }),
+  };
+  return JSON.stringify(snapshot);
+};
+
 const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
@@ -81,7 +123,7 @@ export const existingShareViewUrl = (): string | undefined => {
   return buildShareViewUrl(share);
 };
 
-export const openShareDialog = async (): Promise<void> => {
+export const openShareDialog = async (targetAssistantMessageId?: string): Promise<void> => {
   if (!userProfile()) {
     showToast(TOAST_SHARE_LOGIN_REQUIRED, 'info', 2500);
     showLogin();
@@ -93,10 +135,14 @@ export const openShareDialog = async (): Promise<void> => {
     return;
   }
 
+  setShareTargetAssistantMessageId(targetAssistantMessageId ?? null);
   setIsShareDialogOpen(true);
   setIsShareDialogLoading(true);
   try {
-    const found = await findMyShareByConversationId(conversationId);
+    const targetId = targetAssistantMessageId ?? null;
+    const found = targetId
+      ? await findMyShareByConversationTurn(conversationId, targetId)
+      : await findMyShareByConversationId(conversationId);
     setExistingShare(found);
     setShareDialogMode(found ? 'exists' : 'initial');
   } catch (error) {
@@ -114,12 +160,18 @@ export const createAndCopyShareLink = async (): Promise<void> => {
     showToast(TOAST_SHARE_NO_SESSION, 'warning', 2500);
     return;
   }
+  const targetId = shareTargetAssistantMessageId();
+  if (!targetId) {
+    showToast(TOAST_SHARE_NO_SESSION, 'warning', 2500);
+    return;
+  }
   setIsShareDialogLoading(true);
   try {
     const share = await createShare({
       conversationId,
+      turnId: targetId,
       title: currentSession()?.name || '会话分享',
-      snapshotContent: buildSnapshotContent(),
+      snapshotContent: buildSnapshotContentForTurn(targetId),
     });
     const copied = await copyText(buildShareViewUrl(share));
     if (copied) showToast(TOAST_SHARE_LINK_COPIED, 'success', 2000);
@@ -128,7 +180,7 @@ export const createAndCopyShareLink = async (): Promise<void> => {
     setIsShareDialogOpen(false);
   } catch (error) {
     if (error instanceof ShareApiError && error.code === 409 && error.errorCode === 'SHARE_ALREADY_EXISTS') {
-      const found = await findMyShareByConversationId(conversationId);
+      const found = await findMyShareByConversationTurn(conversationId, targetId);
       setExistingShare(found);
       setShareDialogMode('exists');
       return;
@@ -166,6 +218,11 @@ export const refreshAndCopyShareLink = async (): Promise<void> => {
     showToast(TOAST_SHARE_NO_SESSION, 'warning', 2500);
     return;
   }
+  const targetId = shareTargetAssistantMessageId();
+  if (!targetId) {
+    showToast(TOAST_SHARE_NO_SESSION, 'warning', 2500);
+    return;
+  }
   const oldShare = existingShare();
   if (!oldShare) {
     await createAndCopyShareLink();
@@ -176,8 +233,9 @@ export const refreshAndCopyShareLink = async (): Promise<void> => {
     await revokeShare(oldShare.id);
     const newShare = await createShare({
       conversationId,
+      turnId: targetId,
       title: currentSession()?.name || '会话分享',
-      snapshotContent: buildSnapshotContent(),
+      snapshotContent: buildSnapshotContentForTurn(targetId),
     });
     const copied = await copyText(buildShareViewUrl(newShare));
     if (copied) showToast(TOAST_SHARE_LINK_COPIED, 'success', 2000);

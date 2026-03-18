@@ -19,7 +19,7 @@ interface MessageItemProps {
   message: Message;
   isLastMessage?: boolean;
   readonly?: boolean;
-  onShareSession?: () => void;
+  onShareSession?: (targetAssistantMessageId: string) => void;
 }
 
 const MessageItem: Component<MessageItemProps> = (props) => {
@@ -28,10 +28,8 @@ const MessageItem: Component<MessageItemProps> = (props) => {
   const [animIndex, setAnimIndex] = createSignal(0);
   /** 保留原有逻辑：占位与“生成已取消”不展示右上角复制按钮 */
   const showCopyButton = createMemo(() => !isPlaceholder() && props.message.content !== STREAMING_CANCELLED_TEXT);
-  const showQuickActions = createMemo(() =>
-    !props.readonly &&
-    !isUser() &&
-    !!props.isLastMessage &&
+  const showQuickActionsContainer = createMemo(() => !props.readonly && !isUser());
+  const quickActionsEnabled = createMemo(() =>
     !isSending() &&
     !props.message.isStreaming &&
     !isPlaceholder() &&
@@ -180,24 +178,26 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             {AI_CONTENT_DISCLAIMER}
           </div>
         </Show>
-        <Show when={showQuickActions()}>
+        <Show when={showQuickActionsContainer()}>
           <div class="mt-2 flex items-center gap-4 text-sm text-[rgb(var(--color-text-secondary))]">
             <button
               type="button"
               onClick={handleCopy}
+              disabled={!quickActionsEnabled()}
               class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
                      transition-colors duration-(--transition-fast)
-                     cursor-pointer"
+                     cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <FiCopy class="w-4 h-4" />
               <span>复制</span>
             </button>
             <button
               type="button"
-              onClick={() => props.onShareSession?.()}
+              onClick={() => props.onShareSession?.(props.message.id)}
+              disabled={!quickActionsEnabled()}
               class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
                      transition-colors duration-(--transition-fast)
-                     cursor-pointer"
+                     cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <FiShare2 class="w-4 h-4" />
               <span>分享会话</span>

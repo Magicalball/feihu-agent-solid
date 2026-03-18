@@ -6,7 +6,7 @@ import { MAX_CONTEXT_LENGTH } from '../constants/limits';
 
 interface MessageListProps {
   readonly?: boolean;
-  onShareSession?: () => void;
+  onShareSession?: (targetAssistantMessageId: string) => void;
 }
 
 const MessageList: Component<MessageListProps> = (props) => {

@@ -1,6 +1,8 @@
 export interface ShareSnapshot {
   id: number;
   conversationId: number;
+  /** 对应的输出框（轮次）标识：用于同会话多分享、同输出框唯一 */
+  turnId?: string;
   title: string;
   token: string;
   createdAt: string;
@@ -10,6 +12,8 @@ export interface ShareSnapshot {
 
 export interface CreateShareRequest {
   conversationId: number;
+  /** 对应的输出框（轮次）标识：用于同会话多分享、同输出框唯一 */
+  turnId: string;
   title: string;
   snapshotContent: string;
 }
