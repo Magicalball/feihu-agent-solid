@@ -1,8 +1,9 @@
 import type { Component } from 'solid-js';
-import { createMemo, createResource, For, Show } from 'solid-js';
+import { createMemo, createResource, createSignal, For, Show, onMount } from 'solid-js';
 import MessageItem from './MessageItem';
 import type { Message } from '../types/message';
 import { getPublicShareByToken, ShareApiError } from '../services/shareService';
+import BackToTopButton from './ui/BackToTopButton';
 
 interface ShareViewPageProps {
   token: string;
@@ -119,10 +120,54 @@ const ShareViewPage: Component<ShareViewPageProps> = (props) => {
   const parsedSnapshot = createMemo(() => parseSnapshotContent(shareData()?.snapshotContent || ''));
   const sessionDateText = createMemo(() => formatDate(parsedSnapshot().sessionCreatedAt));
   const headerTitle = createMemo(() => shareData()?.title || '分享会话');
+  const [showHeader, setShowHeader] = createSignal(true);
+  const [showFooter, setShowFooter] = createSignal(true);
+  const [showBackToTop, setShowBackToTop] = createSignal(false);
+  const [lastScrollY, setLastScrollY] = createSignal(0);
+  const [headerHeight, setHeaderHeight] = createSignal(0);
+  const [footerHeight, setFooterHeight] = createSignal(0);
+  const SCROLL_THRESHOLD = 12;
+  let headerRef: HTMLElement | undefined;
+  let footerRef: HTMLElement | undefined;
+
+  onMount(() => {
+    if (headerRef) {
+      setHeaderHeight(headerRef.offsetHeight);
+    }
+    if (footerRef) {
+      setFooterHeight(footerRef.offsetHeight);
+    }
+  });
+
+  const handleScroll = (event: Event) => {
+    const target = event.currentTarget as HTMLElement | null;
+    if (!target) return;
+    const current = target.scrollTop;
+    setShowBackToTop(current > 200);
+    const prev = lastScrollY();
+    const delta = current - prev;
+    if (Math.abs(delta) < SCROLL_THRESHOLD) return;
+    if (delta > 0) {
+      setShowHeader(false);
+      setShowFooter(false);
+    } else {
+      setShowHeader(true);
+      setShowFooter(true);
+    }
+    setLastScrollY(current);
+  };
 
   return (
-    <div class="h-screen-safe bg-[rgb(var(--color-bg-secondary))] flex flex-col overflow-hidden">
-      <header class="shrink-0 bg-[rgb(var(--color-bg-secondary))]">
+    <div class="relative h-screen-safe bg-[rgb(var(--color-bg-secondary))] flex flex-col overflow-hidden">
+      <header
+        ref={(el) => {
+          headerRef = el as HTMLElement | undefined;
+        }}
+        class={`fixed inset-x-0 top-0 z-20
+                 bg-gradient-to-b from-[rgb(var(--color-bg-secondary))] to-[rgb(var(--color-bg-primary))]
+                 transition-all duration-200 ease-out
+                 ${showHeader() ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-full pointer-events-none'}`}
+      >
         <div class="w-full px-4 md:px-6 pt-3 pb-2 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2 min-w-0 select-none">
             <img src="/logo.png" alt="FaeHive Logo" class="w-8 h-8 shrink-0" />
@@ -145,16 +190,31 @@ const ShareViewPage: Component<ShareViewPageProps> = (props) => {
             前往主页
           </a>
         </div>
-        <div class="max-w-[960px] mx-auto px-4 pb-3 border-b border-white/25">
-          <h1 class="text-2xl font-semibold text-[rgb(var(--color-text-primary))] truncate">{headerTitle()}</h1>
-          <Show when={sessionDateText()}>
-            <div class="text-sm text-[rgb(var(--color-text-secondary))] mt-1">{sessionDateText()}</div>
-          </Show>
+        <div class="bg-[rgb(var(--color-bg-primary))]/90 backdrop-blur-sm border-b border-[rgb(var(--color-border))] shadow-sm">
+          <div class="max-w-[960px] mx-auto px-4 pb-3">
+            <div class="rounded-b-2xl px-4 pt-2 pb-3">
+              <h1 class="text-2xl font-semibold text-[rgb(var(--color-text-primary))] truncate">{headerTitle()}</h1>
+              <Show when={sessionDateText()}>
+                <div class="text-sm text-[rgb(var(--color-text-secondary))] mt-1">{sessionDateText()}</div>
+              </Show>
+            </div>
+          </div>
         </div>
       </header>
 
-      <main class="flex-1 min-h-0 overflow-y-auto">
-        <div class="max-w-[960px] mx-auto px-4 py-6">
+      <main
+        class="flex-1 min-h-0 overflow-y-auto transition-[padding-top,padding-bottom] duration-200 ease-out"
+        style={{
+          'padding-top': showHeader()
+            ? `${Math.max(headerHeight() || 0, 190)}px`
+            : '16px',
+          'padding-bottom': showFooter()
+            ? `${Math.max(footerHeight() || 0, 64)}px`
+            : '16px',
+        }}
+        onScroll={handleScroll}
+      >
+        <div class="max-w-[960px] mx-auto px-4 pb-8 space-y-6">
           <Show when={!shareData.loading} fallback={<div class="text-sm text-[rgb(var(--color-text-secondary))]">正在加载分享内容...</div>}>
             <Show
               when={shareData()?.status === 'ok'}
@@ -196,7 +256,25 @@ const ShareViewPage: Component<ShareViewPageProps> = (props) => {
         </div>
       </main>
 
-      <footer class="shrink-0 border-t border-white/20 bg-[rgb(var(--color-bg-secondary))]">
+      <BackToTopButton
+        show={showBackToTop()}
+        onClick={() => {
+          const mainEl = document.querySelector('main');
+          if (mainEl) {
+            (mainEl as HTMLElement).scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
+        bottomClass="bottom-15"
+      />
+
+      <footer
+        ref={(el) => {
+          footerRef = el as HTMLElement | undefined;
+        }}
+        class={`fixed inset-x-0 bottom-0 z-20 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-secondary))]
+                 transition-all duration-200 ease-out
+                 ${showFooter() ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-full pointer-events-none'}`}
+      >
         <div class="max-w-[960px] mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2 min-w-0 select-none">
             <img src="/logo.png" alt="FaeHive Logo" class="w-6 h-6 shrink-0" />

@@ -11,6 +11,7 @@ import type { DocumentItem } from '../types/knowledge';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/Select';
 import { DOCUMENT_LIST_PAGE_SIZE } from '../constants';
 import DateTimeDisplay from './DateTimeDisplay';
+import BackToTopButton from './ui/BackToTopButton';
 
 const DEBOUNCE_MS = 350;
 
@@ -296,20 +297,12 @@ const DocumentSearchView: Component<DocumentSearchViewProps> = (props) => {
       </div>
 
       {/* 回到顶部：右下角悬浮，滚动后显示 */}
-      <Show when={showBackToTop()}>
-        <button
-          type="button"
-          onClick={(e) => { scrollToTop(); e.currentTarget.blur(); }}
-          class="fixed right-6 bottom-6 z-10 w-12 h-12 rounded-full bg-white/90 shadow-lg border border-[rgb(var(--color-border))] flex items-center justify-center text-black hover:bg-white focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))]"
-          style={{ 'margin-bottom': 'env(safe-area-inset-bottom, 0)' }}
-          aria-label="回到顶部"
-        >
-          {/* 黑色实心等边三角形（尖朝上） */}
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="text-black" aria-hidden="true">
-            <path d="M12 4L2.76 20L21.24 20L12 4z" fill="currentColor" />
-          </svg>
-        </button>
-      </Show>
+      <BackToTopButton
+        show={showBackToTop()}
+        onClick={() => scrollToTop()}
+        bottomClass="bottom-6"
+        class="z-10"
+      />
     </div>
   );
 };
