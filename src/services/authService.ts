@@ -147,7 +147,9 @@ export function hasStarted(): boolean {
 /**
  * 刷新 Token；成功则更新本地并返回 true，失败则清空本地并返回 false。
  */
-export async function refreshToken(): Promise<boolean> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+const doRefreshToken = async (): Promise<boolean> => {
   const refresh = getStoredRefreshToken();
   if (!refresh) {
     clearAuthStorage();
@@ -166,6 +168,14 @@ export async function refreshToken(): Promise<boolean> {
     clearAuthStorage();
     return false;
   }
+};
+
+export async function refreshToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = doRefreshToken().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
 }
 
 /**
@@ -176,34 +186,51 @@ export async function checkAuth(): Promise<{
   loggedIn: boolean;
   user?: UserProfile;
 }> {
-  const access = getStoredAccessToken();
-  if (!access) {
-    return { loggedIn: false };
-  }
+  let access = getStoredAccessToken();
+  const hasRefresh = !!getStoredRefreshToken();
+  if (!access && !hasRefresh) return { loggedIn: false };
 
   const tryProfile = async (token: string): Promise<UserProfile> => {
     const res = await fetch(`${API_BASE_URL}/user/profile`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 401) {
-      const refreshed = await refreshToken();
-      if (refreshed) {
-        const newToken = getStoredAccessToken();
-        if (newToken) return tryProfile(newToken);
-      }
-      return Promise.reject(new Error('未登录'));
+      const err = new Error('未登录') as Error & { status?: number };
+      err.status = 401;
+      throw err;
     }
     return parseResponse<UserProfile>(res);
   };
 
   try {
+    if (!access) {
+      const refreshed = await refreshToken();
+      if (!refreshed) return { loggedIn: false };
+      access = getStoredAccessToken();
+      if (!access) return { loggedIn: false };
+    }
+
     const user = await tryProfile(access);
     setProfile(user);
     return { loggedIn: true, user };
-  } catch {
-    // 会话无效/过期：清理本地 token 与 profile，避免进入“半登录态”
-    clearAuthStorage();
-    return { loggedIn: false };
+  } catch (err) {
+    const isUnauthorized = (err as (Error & { status?: number }) | undefined)?.status === 401;
+    if (!isUnauthorized) {
+      clearAuthStorage();
+      return { loggedIn: false };
+    }
+    const refreshed = await refreshToken();
+    if (!refreshed) return { loggedIn: false };
+    const newToken = getStoredAccessToken();
+    if (!newToken) return { loggedIn: false };
+    try {
+      const user = await tryProfile(newToken);
+      setProfile(user);
+      return { loggedIn: true, user };
+    } catch {
+      clearAuthStorage();
+      return { loggedIn: false };
+    }
   }
 }
 
