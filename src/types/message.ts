@@ -20,5 +20,9 @@ export interface Message {
   editDecisions?: EditBlockDecision[];
   /** 分享快照中块级 edit 已解析为带颜色标记的串，分享页整体渲染用；无则用 content + editDecisions */
   resolvedContent?: string;
+  /** 保存修改前的原始内容（用于回退修改） */
+  originalContent?: string;
+  /** 是否已执行过保存修改 */
+  hasSavedEdits?: boolean;
 }
 

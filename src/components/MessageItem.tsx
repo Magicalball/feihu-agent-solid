@@ -8,12 +8,22 @@ import {
   STREAMING_CANCELLED_TEXT,
   TOAST_COPY_FAILED,
   TOAST_COPY_SUCCESS,
+  TOAST_SEND_FAILED,
 } from '../constants/copy';
-import { isSending, STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
+import {
+  applyMessageEditDecision,
+  isSending,
+  saveMessageEdits,
+  STREAMING_PLACEHOLDER_TEXT,
+} from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
-import { FaSolidRobot } from 'solid-icons/fa';
+import { FaSolidRobot, FaSolidSave } from 'solid-icons/fa';
+import { IoReturnUpBackOutline } from 'solid-icons/io';
 import { FiCopy, FiShare2, FiTrash2 } from 'solid-icons/fi';
 import { showToast } from '../stores/toastStore';
+import { extractEditBlocks } from '../utils/editParser';
+import { setEditBlockDecision } from '../stores/editBlockStore';
+import { syncCurrentSessionMessages } from '../stores/sessionStore';
 
 interface MessageItemProps {
   message: Message;
@@ -38,6 +48,20 @@ const MessageItem: Component<MessageItemProps> = (props) => {
     props.message.content !== STREAMING_PLACEHOLDER_TEXT &&
     props.message.content !== STREAMING_CANCELLED_TEXT
   );
+  const hasRenderedEditBlocks = createMemo(() => {
+    const source = props.message.resolvedContent ?? props.message.content;
+    if (extractEditBlocks(source).editBlocks.length > 0) return true;
+    if (props.message.originalContent) {
+      return extractEditBlocks(props.message.originalContent).editBlocks.length > 0;
+    }
+    return false;
+  });
+  const hasSavedEdits = createMemo(() => !!props.message.hasSavedEdits && !!props.message.originalContent);
+  const hasEditedDecisions = createMemo(() =>
+    (props.message.editDecisions ?? []).some(
+      (d) => d === 'accepted' || d === 'rejected'
+    )
+  );
 
   createEffect(() => {
     if (!isPlaceholder()) return;
@@ -54,6 +78,57 @@ const MessageItem: Component<MessageItemProps> = (props) => {
     } catch (error) {
       console.error('复制失败:', error);
       showToast(TOAST_COPY_FAILED, 'error', 2000);
+    }
+  };
+
+  const handleEditDecisionChange = async (blockIndex: number, decision: 'pending' | 'accepted' | 'rejected') => {
+    const changed = applyMessageEditDecision(props.message.id, blockIndex, decision);
+    if (!changed) return;
+    try {
+      await syncCurrentSessionMessages();
+    } catch (error) {
+      console.error('保存编辑决策失败:', error);
+      showToast(TOAST_SEND_FAILED, 'error', 2000);
+    }
+  };
+
+  const handleSaveEdits = async () => {
+    const changed = saveMessageEdits(props.message.id);
+    if (!changed) return;
+    try {
+      await syncCurrentSessionMessages();
+      showToast('修改已保存', 'success', 2000);
+    } catch (error) {
+      console.error('保存修改失败:', error);
+      showToast(TOAST_SEND_FAILED, 'error', 2000);
+    }
+  };
+
+  const handleRevertEdits = async () => {
+    // 仅回退「当前尚未保存」的修改：清空当前消息的编辑决策（全部设为 pending），不回滚已保存内容
+    if (!hasEditedDecisions()) return;
+    const revertSource = props.message.resolvedContent ?? props.message.content;
+    const { editBlocks: revertBlocks } = extractEditBlocks(revertSource);
+    if (revertBlocks.length === 0) return;
+    let changed = false;
+    for (let i = 0; i < revertBlocks.length; i += 1) {
+      const applied = applyMessageEditDecision(props.message.id, i, 'pending');
+      changed = changed || applied;
+    }
+    if (!changed) return;
+    // 同步重置 EditBlock store 中的决策，保证 UI 与消息状态一致
+    const resetSource = props.message.originalContent ?? props.message.content;
+    const { editBlocks: resetBlocks } = extractEditBlocks(resetSource);
+    for (let i = 0; i < resetBlocks.length; i += 1) {
+      const blockId = `${props.message.id}-edit-${i}`;
+      setEditBlockDecision(blockId, 'pending');
+    }
+    try {
+      await syncCurrentSessionMessages();
+      showToast('已回退修改', 'success', 2000);
+    } catch (error) {
+      console.error('回退修改失败:', error);
+      showToast(TOAST_SEND_FAILED, 'error', 2000);
     }
   };
 
@@ -121,6 +196,8 @@ const MessageItem: Component<MessageItemProps> = (props) => {
                     messageId={props.message.id}
                     initialEditDecisions={props.message.editDecisions}
                     contentKind={props.message.resolvedContent != null ? 'resolved' : 'raw'}
+                    readonly={props.readonly}
+                    onEditDecisionChange={handleEditDecisionChange}
                   />
                 </Show>
                 <Show when={showCopyButton()}>
@@ -180,40 +257,155 @@ const MessageItem: Component<MessageItemProps> = (props) => {
           </div>
         </Show>
         <Show when={showQuickActionsContainer()}>
-          <div class="mt-2 flex items-center gap-4 text-sm text-[rgb(var(--color-text-secondary))]">
-            <button
-              type="button"
-              onClick={handleCopy}
-              disabled={!quickActionsEnabled()}
-              class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
-                     transition-colors duration-(--transition-fast)
-                     cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <FiCopy class="w-4 h-4" />
-              <span>复制</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => props.onShareSession?.(props.message.id)}
-              disabled={!quickActionsEnabled()}
-              class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
-                     transition-colors duration-(--transition-fast)
-                     cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <FiShare2 class="w-4 h-4" />
-              <span>分享会话</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => props.onClearSession?.()}
-              disabled={!quickActionsEnabled()}
-              class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
-                     transition-colors duration-(--transition-fast)
-                     cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <FiTrash2 class="w-4 h-4" />
-              <span>清空会话</span>
-            </button>
+          <div class="mt-2 flex items-center gap-3 text-sm text-[rgb(var(--color-text-secondary))]">
+            {/* 复制 */}
+            <div class="relative group">
+              <button
+                type="button"
+                onClick={handleCopy}
+                disabled={!quickActionsEnabled()}
+                aria-label="复制"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-full
+                       hover:bg-[rgb(var(--color-bg-tertiary))]
+                       text-[rgb(var(--color-text-secondary))]
+                       hover:text-[rgb(var(--color-text-primary))]
+                       transition-colors duration-(--transition-fast)
+                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <FiCopy class="w-4 h-4" />
+              </button>
+              <div
+                class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                       px-2 py-1 rounded-md text-xs
+                       bg-black/90 text-white
+                       shadow-lg
+                       opacity-0 group-hover:opacity-100
+                       transition-opacity duration-(--transition-fast)
+                       whitespace-nowrap z-10"
+              >
+                复制
+              </div>
+            </div>
+
+            {/* 分享会话 */}
+            <div class="relative group">
+              <button
+                type="button"
+                onClick={() => props.onShareSession?.(props.message.id)}
+                disabled={!quickActionsEnabled()}
+                aria-label="分享会话"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-full
+                       hover:bg-[rgb(var(--color-bg-tertiary))]
+                       text-[rgb(var(--color-text-secondary))]
+                       hover:text-[rgb(var(--color-text-primary))]
+                       transition-colors duration-(--transition-fast)
+                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <FiShare2 class="w-4 h-4" />
+              </button>
+              <div
+                class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                       px-2 py-1 rounded-md text-xs
+                       bg-black/90 text-white
+                       shadow-lg
+                       opacity-0 group-hover:opacity-100
+                       transition-opacity duration-(--transition-fast)
+                       whitespace-nowrap z-10"
+              >
+                分享会话
+              </div>
+            </div>
+
+            {/* 清空会话 */}
+            <div class="relative group">
+              <button
+                type="button"
+                onClick={() => props.onClearSession?.()}
+                disabled={!quickActionsEnabled()}
+                aria-label="清空会话"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-full
+                       hover:bg-[rgb(var(--color-bg-tertiary))]
+                       text-[rgb(var(--color-text-secondary))]
+                       hover:text-[rgb(var(--color-text-primary))]
+                       transition-colors duration-(--transition-fast)
+                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <FiTrash2 class="w-4 h-4" />
+              </button>
+              <div
+                class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                       px-2 py-1 rounded-md text-xs
+                       bg-black/90 text-white
+                       shadow-lg
+                       opacity-0 group-hover:opacity-100
+                       transition-opacity duration-(--transition-fast)
+                       whitespace-nowrap z-10"
+              >
+                清空会话
+              </div>
+            </div>
+
+            {/* 保存修改 */}
+            <Show when={hasRenderedEditBlocks() && !props.message.isStreaming}>
+              <div class="relative group">
+                <button
+                  type="button"
+                  onClick={handleSaveEdits}
+                  disabled={!quickActionsEnabled()}
+                  aria-label="保存修改"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded-full
+                         hover:bg-[rgb(var(--color-bg-tertiary))]
+                         text-[rgb(var(--color-text-secondary))]
+                         hover:text-[rgb(var(--color-text-primary))]
+                         transition-colors duration-(--transition-fast)
+                         cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <FaSolidSave class="w-4 h-4" />
+                </button>
+                <div
+                  class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                         px-2 py-1 rounded-md text-xs
+                         bg-black/90 text-white
+                         shadow-lg
+                         opacity-0 group-hover:opacity-100
+                         transition-opacity duration-(--transition-fast)
+                         whitespace-nowrap z-10"
+                >
+                  保存修改
+                </div>
+              </div>
+            </Show>
+
+            {/* 回退修改 */}
+            <Show when={hasRenderedEditBlocks() && hasEditedDecisions() && !props.message.isStreaming}>
+              <div class="relative group">
+                <button
+                  type="button"
+                  onClick={handleRevertEdits}
+                  disabled={!quickActionsEnabled()}
+                  aria-label="回退修改"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded-full
+                         hover:bg-[rgb(var(--color-bg-tertiary))]
+                         text-[rgb(var(--color-text-secondary))]
+                         hover:text-[rgb(var(--color-text-primary))]
+                         transition-colors duration-(--transition-fast)
+                         cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <IoReturnUpBackOutline class="w-4 h-4" />
+                </button>
+                <div
+                  class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                         px-2 py-1 rounded-md text-xs
+                         bg-black/90 text-white
+                         shadow-lg
+                         opacity-0 group-hover:opacity-100
+                         transition-opacity duration-(--transition-fast)
+                         whitespace-nowrap z-10"
+                >
+                  回退修改
+                </div>
+              </div>
+            </Show>
           </div>
         </Show>
       </div>

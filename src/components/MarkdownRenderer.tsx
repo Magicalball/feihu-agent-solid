@@ -29,6 +29,10 @@ interface MarkdownRendererProps {
   initialEditDecisions?: EditBlockDecision[];
   /** 为 'resolved' 时 content 为带 SHARE_EDIT_* 标记的串，仅做分段整体渲染并保留红/绿背景（分享页用） */
   contentKind?: 'raw' | 'resolved';
+  /** 是否只读（分享页） */
+  readonly?: boolean;
+  /** 非只读场景：编辑块决策变更回调（用于持久化） */
+  onEditDecisionChange?: (blockIndex: number, decision: EditBlockDecision) => void;
 }
 
 // 转义 HTML 特殊字符
@@ -280,6 +284,8 @@ interface TableWithEditBlocksProps {
   editBlocks: EditBlockData[];
   initialEditDecisions?: EditBlockDecision[];
   readonly?: boolean;
+  messageId?: string;
+  onEditDecisionChange?: (blockIndex: number, decision: EditBlockDecision) => void;
 }
 
 const TableWithEditBlocks: Component<TableWithEditBlocksProps> = (props) => {
@@ -348,11 +354,19 @@ const TableWithEditBlocks: Component<TableWithEditBlocksProps> = (props) => {
                           <td class={cellClass(idx())}>
                             {block ? (
                               <EditBlock
+                                blockId={
+                                  props.readonly || props.messageId == null
+                                    ? undefined
+                                    : `${props.messageId}-edit-${blockIndex}`
+                                }
                                 context={block.context}
                                 result={block.result}
                                 description={block.description}
                                 readonly={props.readonly}
                                 initialDecision={props.initialEditDecisions?.[blockIndex]}
+                                onDecisionChange={(decision) =>
+                                  props.onEditDecisionChange?.(blockIndex, decision)
+                                }
                               />
                             ) : (
                               <span class="text-[rgb(var(--color-text-tertiary))]">—</span>
@@ -580,7 +594,9 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
                 tableBlock={segment.tableBlock!}
                 editBlocks={editParseResult().editBlocks}
                 initialEditDecisions={props.initialEditDecisions}
-                readonly={props.initialEditDecisions != null}
+                readonly={props.readonly}
+                messageId={props.messageId}
+                onEditDecisionChange={props.onEditDecisionChange}
               />
             </Show>
             <Show when={segment.type === 'edit' && segment.blockIndex !== undefined}>
@@ -589,7 +605,7 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
                 const blockIndex = segment.blockIndex!;
                 const blockId =
                   props.messageId != null ? `${props.messageId}-edit-${blockIndex}` : undefined;
-                const readonly = props.initialEditDecisions != null;
+                const readonly = props.readonly ?? false;
                 const initialDecision = props.initialEditDecisions?.[blockIndex];
                 return (
                   <EditBlock
@@ -599,6 +615,9 @@ const MarkdownRenderer: Component<MarkdownRendererProps> = (props) => {
                     description={block.description}
                     readonly={readonly}
                     initialDecision={initialDecision}
+                    onDecisionChange={(decision) =>
+                      props.onEditDecisionChange?.(blockIndex, decision)
+                    }
                   />
                 );
               })()}

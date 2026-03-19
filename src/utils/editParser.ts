@@ -148,3 +148,29 @@ export function hasIncompleteEditTag(content: string): boolean {
   return openCount > closeCount;
 }
 
+/**
+ * 按决策将 edit 块固化为文本：
+ * - accepted -> 修改后
+ * - rejected -> 修改前
+ * - pending  -> 保留原 edit 块
+ */
+export function materializeEdits(
+  content: string,
+  decisions: Array<'pending' | 'accepted' | 'rejected'>
+): string {
+  let blockIndex = 0;
+  return content.replace(/<edit>([\s\S]*?)<\/edit>/gi, (match, innerContent) => {
+    const { context, result } = parseEditInnerContent(innerContent);
+    // 非法 edit 块保留原样
+    if (!context.trim() && !result.trim()) {
+      blockIndex += 1;
+      return match;
+    }
+    const decision = decisions[blockIndex] ?? 'pending';
+    blockIndex += 1;
+    if (decision === 'accepted') return result;
+    if (decision === 'rejected') return context;
+    return match;
+  });
+}
+

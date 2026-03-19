@@ -18,6 +18,7 @@ interface EditBlockProps {
   /** 分享页只读：使用 initialDecision，保留红/绿背景，隐藏「修改前/修改后」文字与按钮 */
   readonly?: boolean;
   initialDecision?: EditBlockDecision;
+  onDecisionChange?: (decision: EditBlockDecision) => void;
 }
 
 /**
@@ -30,11 +31,12 @@ const EditBlock: Component<EditBlockProps> = (props) => {
   // 只读（分享页）时用 initialDecision；否则有 blockId 从 store 读，无则用本地 state
   const userDecision = createMemo(() => {
     if (props.readonly && props.initialDecision != null) return props.initialDecision;
-    if (props.blockId != null) return editBlockDecisions()[props.blockId] ?? 'pending';
+    if (props.blockId != null) return editBlockDecisions()[props.blockId] ?? props.initialDecision ?? 'pending';
     return localDecision();
   });
 
   const setDecision = (value: EditBlockDecision) => {
+    props.onDecisionChange?.(value);
     if (props.blockId != null) {
       setEditBlockDecision(props.blockId, value);
     } else {

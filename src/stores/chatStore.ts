@@ -1,7 +1,8 @@
 import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
-import type { Message } from '../types/message';
+import type { EditBlockDecision, Message } from '../types/message';
 import { MAX_CONTEXT_LENGTH } from '../constants';
+import { extractEditBlocks, materializeEdits } from '../utils/editParser';
 
 // 当前会话的消息存储（不再绑定 agentId）
 const [currentMessages, setCurrentMessages] = createStore<Message[]>([]);
@@ -341,5 +342,78 @@ export const replacePlaceholderWithCancelled = (cancelledText: string, sessionId
 export const clearMessages = () => {
   setCurrentMessages([]);
   setIsContextTruncatedState(false);
+};
+
+const updateMessageById = (
+  messageId: string,
+  updater: (message: Message) => Message
+): boolean => {
+  const currentIndex = currentMessages.findIndex((m) => m.id === messageId);
+  if (currentIndex !== -1) {
+    setCurrentMessages(currentIndex, (m) => updater(m));
+    return true;
+  }
+  for (const [sid, buf] of backgroundBuffers.entries()) {
+    const idx = buf.findIndex((m) => m.id === messageId);
+    if (idx !== -1) {
+      buf[idx] = updater(buf[idx]);
+      backgroundBuffers.set(sid, [...buf]);
+      return true;
+    }
+  }
+  return false;
+};
+
+export const applyMessageEditDecision = (
+  messageId: string,
+  blockIndex: number,
+  decision: EditBlockDecision
+): boolean => {
+  if (blockIndex < 0) return false;
+  return updateMessageById(messageId, (message) => {
+    const next = [...(message.editDecisions ?? [])];
+    next[blockIndex] = decision;
+    return {
+      ...message,
+      editDecisions: next,
+      resolvedContent: undefined,
+    };
+  });
+};
+
+export const saveMessageEdits = (messageId: string): boolean => {
+  let saved = false;
+  updateMessageById(messageId, (message) => {
+    const { editBlocks } = extractEditBlocks(message.content);
+    if (editBlocks.length === 0) return message;
+    const decisions = editBlocks.map((_, i) => message.editDecisions?.[i] ?? 'pending');
+    const hasOperated = decisions.some((d) => d === 'accepted' || d === 'rejected');
+    if (!hasOperated) return message;
+
+    saved = true;
+    return {
+      ...message,
+      originalContent: message.originalContent ?? message.content,
+      hasSavedEdits: true,
+    };
+  });
+  return saved;
+};
+
+export const revertMessageEdits = (messageId: string): boolean => {
+  let reverted = false;
+  updateMessageById(messageId, (message) => {
+    if (!message.originalContent) return message;
+    reverted = true;
+    return {
+      ...message,
+      content: message.originalContent,
+      originalContent: undefined,
+      hasSavedEdits: false,
+      editDecisions: undefined,
+      resolvedContent: undefined,
+    };
+  });
+  return reverted;
 };
 
