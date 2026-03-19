@@ -84,6 +84,9 @@ export const TOAST_SHARE_REVOKED = '已删除旧分享链接';
 export const TOAST_SHARE_CREATE_FAILED = '创建分享链接失败';
 export const TOAST_SHARE_UPDATE_FAILED = '更新分享链接失败';
 export const TOAST_SHARE_NOT_FOUND = '未找到当前会话对应的分享链接';
+/** 清空会话二次确认 */
+export const CONFIRM_CLEAR_SESSION = '确定清空当前会话的聊天记录吗？已分享的链接不受影响。';
+export const TOAST_SESSION_CLEARED = '当前会话已清空';
 export const TOAST_SEND_FAILED = '发送失败';
 export const TOAST_CANCELLED = '已取消';
 export const TOAST_ADMIN_FORBIDDEN = '无权限访问管理后台';

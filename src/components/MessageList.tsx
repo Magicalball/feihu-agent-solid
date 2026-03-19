@@ -7,6 +7,7 @@ import { MAX_CONTEXT_LENGTH } from '../constants/limits';
 interface MessageListProps {
   readonly?: boolean;
   onShareSession?: (targetAssistantMessageId: string) => void;
+  onClearSession?: () => void;
 }
 
 const MessageList: Component<MessageListProps> = (props) => {
@@ -101,6 +102,7 @@ const MessageList: Component<MessageListProps> = (props) => {
               isLastMessage={index() === currentMessages().length - 1}
               readonly={props.readonly}
               onShareSession={props.onShareSession}
+              onClearSession={props.onClearSession}
             />
           )}
         </For>

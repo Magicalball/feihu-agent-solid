@@ -4,6 +4,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, Show, For, createEffect, onCleanup } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import ConfirmModal from './ui/ConfirmModal';
 import { FiX, FiPlus, FiLogIn, FiLogOut, FiMessageSquare, FiEdit2, FiTrash2, FiCheck, FiSearch } from 'solid-icons/fi';
 import { VsLayoutSidebarLeft } from 'solid-icons/vs';
 import {
@@ -464,50 +465,14 @@ const AuthenticatedUserInfo: Component<AuthenticatedUserInfoProps> = (props) => 
         </Portal>
       </Show>
 
-      {/* 登出二次确认：Portal 到 body，避免侧边栏 backdrop-filter 导致 fixed 被限制在 80px 内 */}
-      <Show when={logoutConfirmOpen()}>
-        <Portal>
-          <div
-            class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
-            onClick={() => setLogoutConfirmOpen(false)}
-          />
-          <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-            <div
-              class="bg-[rgb(var(--color-bg-tertiary))] rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in shadow-xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">
-                确定要退出登录？
-              </h3>
-              <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5">
-                退出后需重新登录方可使用已登录功能。
-              </p>
-              <div class="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLogoutConfirmOpen(false)}
-                  class="px-4 py-2 rounded-xl bg-white/60 hover:bg-white/80 border border-white/30
-                         text-sm text-[rgb(var(--color-text-primary))]
-                         transition-all duration-150 ease
-                         focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmLogout}
-                  class="px-4 py-2 rounded-xl bg-[rgb(var(--color-primary))] hover:bg-[rgb(var(--color-primary-hover))]
-                         text-sm text-white font-semibold
-                         transition-all duration-150 ease
-                         focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
-                >
-                  确定
-                </button>
-              </div>
-            </div>
-          </div>
-        </Portal>
-      </Show>
+      <ConfirmModal
+        open={logoutConfirmOpen()}
+        onClose={() => setLogoutConfirmOpen(false)}
+        title="确定要退出登录？"
+        description="退出后需重新登录方可使用已登录功能。"
+        confirmLabel="确定"
+        onConfirm={confirmLogout}
+      />
     </div>
   );
 };
@@ -863,52 +828,14 @@ const SessionSidebar: Component<SessionSidebarProps> = (props) => {
         </Show>
       </div>
 
-      {/* 删除确认弹窗：Portal 到 body，避免被侧边栏层级限制 */}
-      <Show when={deleteConfirmSessionId() !== null}>
-        <Portal>
-          <div
-            class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
-            onClick={() => setDeleteConfirmSessionId(null)}
-          />
-          <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-            <div
-              class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">
-                删除会话？
-              </h3>
-              <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5">
-                删除后该会话已有的分享链接将失效，此操作不可撤销。
-              </p>
-              <div class="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmSessionId(null)}
-                  class="px-4 py-2 rounded-xl bg-white/60 hover:bg-white/80 border border-white/30
-                        text-sm text-[rgb(var(--color-text-primary))]
-                        transition-all duration-150 ease
-                        active:scale-[0.98]
-                        focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmDeleteSession}
-                  class="px-4 py-2 rounded-xl bg-[rgb(var(--color-primary))] hover:bg-[rgb(var(--color-primary-hover))]
-                        text-sm text-white font-semibold
-                        transition-all duration-150 ease
-                        active:scale-[0.98]
-                        focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
-                >
-                  删除
-                </button>
-              </div>
-            </div>
-          </div>
-        </Portal>
-      </Show>
+      <ConfirmModal
+        open={deleteConfirmSessionId() !== null}
+        onClose={() => setDeleteConfirmSessionId(null)}
+        title="删除会话？"
+        description="删除后该会话已有的分享链接将失效，此操作不可撤销。"
+        confirmLabel="删除"
+        onConfirm={confirmDeleteSession}
+      />
     </aside>
   );
 };

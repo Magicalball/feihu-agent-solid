@@ -34,6 +34,7 @@ import {
   popBackgroundBuffer,
   isSessionSending,
   clearSessionCache,
+  clearMessages,
 } from './chatStore';
 import { clearSelectedAgent, selectAgent } from './agentStore';
 import {
@@ -418,5 +419,32 @@ export const checkCurrentSessionHistoryExists = (): boolean => {
     return Array.isArray(list) && list.length > 0;
   }
   return checkSessionHistoryExistsInService(sessionId);
+};
+
+/**
+ * 清空当前会话的聊天记录（内存 + 持久化），恢复为空会话状态。
+ * 不删除会话，不影响已有分享链接。
+ */
+export const clearCurrentSessionMessages = (): void => {
+  const sessionId = currentSessionId();
+  if (!sessionId) return;
+  clearMessages();
+  clearSessionCache(sessionId);
+  try {
+    if (isGuestMode()) {
+      guestMessagesMap[sessionId] = [];
+    } else {
+      saveSessionMessagesToService(sessionId, [], undefined);
+    }
+    const sessionIndex = sessions.findIndex(s => s.id === sessionId);
+    if (sessionIndex !== -1) {
+      setSessions(sessionIndex, {
+        messageCount: 0,
+        updatedAt: Date.now(),
+      });
+    }
+  } catch (error) {
+    console.warn('清空当前会话消息失败:', error);
+  }
 };
 

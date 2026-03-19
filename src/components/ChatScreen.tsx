@@ -6,7 +6,7 @@ import MessageList from './MessageList';
 import ChatInput from './ChatInput';
 import { getCurrentMessages } from '../stores/chatStore';
 import SessionSidebar from './SessionSidebar';
-import { currentSession, initializeSessions, updateSessionName } from '../stores/sessionStore';
+import { clearCurrentSessionMessages, currentSession, initializeSessions, updateSessionName } from '../stores/sessionStore';
 import {
   agents,
   selectAgent,
@@ -28,6 +28,9 @@ import {
   shareDialogMode,
 } from '../stores/shareStore';
 import { isDocumentSearchViewOpen, setDocumentSearchViewOpen } from '../stores/appStore';
+import ConfirmModal from './ui/ConfirmModal';
+import { CONFIRM_CLEAR_SESSION, TOAST_SESSION_CLEARED } from '../constants/copy';
+import { showToast } from '../stores/toastStore';
 
 const ChatScreen: Component = () => {
   const [isInputVisible, setIsInputVisible] = createSignal(false);
@@ -35,6 +38,7 @@ const ChatScreen: Component = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = createSignal(false);
   const [isSmallScreen, setIsSmallScreen] = createSignal(false);
   const [isSettingsOpen, setIsSettingsOpen] = createSignal(false);
+  const [showClearSessionConfirm, setShowClearSessionConfirm] = createSignal(false);
 
   // 检查消息是否存在（响应式）
   const hasMessages = createMemo(() => getCurrentMessages().length > 0);
@@ -226,7 +230,10 @@ const ChatScreen: Component = () => {
               </div>
             </Show>
             <Show when={hasMessages()}>
-              <MessageList onShareSession={openShareDialog} />
+              <MessageList
+              onShareSession={openShareDialog}
+              onClearSession={() => setShowClearSessionConfirm(true)}
+            />
             </Show>
           </div>
           {/* 输入栏叠在底部（文档检索时用上层 hidden 隐藏，不卸载） */}
@@ -258,6 +265,18 @@ const ChatScreen: Component = () => {
       <SettingsPanel
         open={isSettingsOpen()}
         onClose={() => setIsSettingsOpen(false)}
+      />
+      <ConfirmModal
+        open={showClearSessionConfirm()}
+        onClose={() => setShowClearSessionConfirm(false)}
+        title="清空会话？"
+        description={CONFIRM_CLEAR_SESSION}
+        confirmLabel="确定"
+        onConfirm={() => {
+          clearCurrentSessionMessages();
+          showToast(TOAST_SESSION_CLEARED, 'success', 2000);
+          setShowClearSessionConfirm(false);
+        }}
       />
     </div>
   );

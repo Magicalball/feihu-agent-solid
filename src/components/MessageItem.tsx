@@ -12,7 +12,7 @@ import {
 import { isSending, STREAMING_PLACEHOLDER_TEXT } from '../stores/chatStore';
 import MarkdownRenderer from './MarkdownRenderer';
 import { FaSolidRobot } from 'solid-icons/fa';
-import { FiCopy, FiShare2 } from 'solid-icons/fi';
+import { FiCopy, FiShare2, FiTrash2 } from 'solid-icons/fi';
 import { showToast } from '../stores/toastStore';
 
 interface MessageItemProps {
@@ -20,6 +20,7 @@ interface MessageItemProps {
   isLastMessage?: boolean;
   readonly?: boolean;
   onShareSession?: (targetAssistantMessageId: string) => void;
+  onClearSession?: () => void;
 }
 
 const MessageItem: Component<MessageItemProps> = (props) => {
@@ -201,6 +202,17 @@ const MessageItem: Component<MessageItemProps> = (props) => {
             >
               <FiShare2 class="w-4 h-4" />
               <span>分享会话</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => props.onClearSession?.()}
+              disabled={!quickActionsEnabled()}
+              class="inline-flex items-center gap-1.5 hover:text-[rgb(var(--color-text-primary))]
+                     transition-colors duration-(--transition-fast)
+                     cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FiTrash2 class="w-4 h-4" />
+              <span>清空会话</span>
             </button>
           </div>
         </Show>

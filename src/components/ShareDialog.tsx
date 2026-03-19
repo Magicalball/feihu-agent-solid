@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { Show, createEffect, createSignal, on } from 'solid-js';
+import ConfirmModal from './ui/ConfirmModal';
 import { TOAST_SESSION_NAME_EMPTY } from '../constants/copy';
 import { showToast } from '../stores/toastStore';
 
@@ -241,50 +242,18 @@ const ShareDialog: Component<ShareDialogProps> = (props) => {
         </div>
       </Show>
 
-      <Show when={showDeleteConfirm()}>
-        <div
-          class="fixed inset-0 z-[60] bg-black/20 backdrop-blur-sm animate-fade-in"
-          onClick={() => setShowDeleteConfirm(false)}
-        />
-        <div class="fixed inset-0 z-[60] flex items-center justify-center p-4 pointer-events-none">
-          <div
-            class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-2">删除分享链接？</h3>
-            <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5">
-              删除后原链接将失效，确认继续吗？
-            </p>
-            <div class="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                class="px-4 py-2 rounded-xl bg-white/60 hover:bg-white/80 border border-white/30
-                       text-sm text-[rgb(var(--color-text-primary))]
-                       transition-all duration-150 ease
-                       active:scale-[0.98]
-                       focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDeleteConfirm(false);
-                  props.onRevokeExistingLink();
-                }}
-                class="px-4 py-2 rounded-xl bg-[rgb(var(--color-primary))] hover:bg-[rgb(var(--color-primary-hover))]
-                       text-sm text-white font-semibold
-                       transition-all duration-150 ease
-                       active:scale-[0.98]
-                       focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-focus))] focus:ring-offset-2"
-              >
-                删除
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
+      <ConfirmModal
+        open={showDeleteConfirm()}
+        onClose={() => setShowDeleteConfirm(false)}
+        title="删除分享链接？"
+        description="删除后原链接将失效，确认继续吗？"
+        confirmLabel="删除"
+        onConfirm={() => {
+          setShowDeleteConfirm(false);
+          props.onRevokeExistingLink();
+        }}
+        zIndex={60}
+      />
     </>
   );
 };

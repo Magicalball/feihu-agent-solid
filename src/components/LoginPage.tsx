@@ -6,6 +6,7 @@
 import type { Component } from 'solid-js';
 import { createSignal, Show, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import ConfirmModal from './ui/ConfirmModal';
 import { showChat, setPostLoginRedirectPath, setUserProfile, userProfile } from '../stores/appStore';
 import {
   login,
@@ -452,47 +453,20 @@ const LoginPage: Component = () => {
           </form>
         </Show>
 
-        {/* 忘记密码：二次确认弹窗（Portal 到 body，模糊整个页面） */}
-        <Show when={showForgotConfirm()}>
-          <Portal>
-            <div
-              class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm animate-fade-in"
-              onClick={closeForgotConfirm}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="forgot-confirm-title"
-            />
-            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-              <div
-                class="glass-sm rounded-2xl p-6 max-w-sm w-full pointer-events-auto animate-fade-in shadow-lg"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <h3 id="forgot-confirm-title" class="text-lg font-semibold text-[rgb(var(--color-text-primary))] mb-3">
-                  忘记密码
-                </h3>
-                <p class="text-sm text-[rgb(var(--color-text-secondary))] mb-5 leading-relaxed">
-                  确定要申请重置密码吗？提交后将把该账号密码重置为临时密码，请使用注册邮箱和临时密码 <strong class="font-semibold text-[rgb(var(--color-text-primary))]">111111</strong> 登录，并在登录后按提示修改密码。
-                </p>
-                <div class="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    class="px-4 py-2 rounded-xl text-sm font-medium text-[rgb(var(--color-text-secondary))] hover:bg-white/50 transition-colors"
-                    onClick={closeForgotConfirm}
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    class="px-4 py-2 rounded-xl text-sm font-medium bg-[rgb(var(--color-primary))] text-white hover:bg-[rgb(var(--color-primary-hover))] transition-colors"
-                    onClick={onForgotConfirmOk}
-                  >
-                    确定
-                  </button>
-                </div>
-              </div>
-            </div>
-          </Portal>
-        </Show>
+        <ConfirmModal
+          open={showForgotConfirm()}
+          onClose={closeForgotConfirm}
+          title="忘记密码"
+          description={
+            <>
+              确定要申请重置密码吗？提交后将把该账号密码重置为临时密码，请使用注册邮箱和临时密码{' '}
+              <strong class="font-semibold text-[rgb(var(--color-text-primary))]">111111</strong>{' '}
+              登录，并在登录后按提示修改密码。
+            </>
+          }
+          confirmLabel="确定"
+          onConfirm={onForgotConfirmOk}
+        />
 
         {/* 忘记密码：输入邮箱弹窗（Portal 到 body，模糊整个页面） */}
         <Show when={showForgotEmail()}>
