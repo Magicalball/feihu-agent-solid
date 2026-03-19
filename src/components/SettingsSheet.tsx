@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js';
-import { Show } from 'solid-js';
+import { Show, onMount, onCleanup } from 'solid-js';
 
 interface SettingsSheetProps {
   open: boolean;
@@ -8,6 +8,20 @@ interface SettingsSheetProps {
 }
 
 const SettingsSheet: Component<SettingsSheetProps> = (props) => {
+  onMount(() => {
+    const docEl = document.documentElement;
+    const body = document.body;
+    const prevDocOverflow = docEl.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    docEl.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+
+    onCleanup(() => {
+      docEl.style.overflow = prevDocOverflow;
+      body.style.overflow = prevBodyOverflow;
+    });
+  });
+
   return (
     <Show when={props.open}>
       <div

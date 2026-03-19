@@ -9,6 +9,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.2.1',
+    date: '2026-03-19',
+    entries: [
+      '优化增强分享功能',
+      '修改内容支持保存和回退',
+      '优化部分组件效果'
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-03-12',
     entries: [
