@@ -130,8 +130,18 @@ const AccountSection: Component<AccountSectionProps> = (props) => {
             </div>
           </div>
           <div class="space-y-1.5 border-t border-[rgb(var(--color-border-subtle))] pt-3 text-sm text-[rgb(var(--color-text-secondary))]">
-            <div>UID：{props.profile!.username}</div>
-            <div>邮箱：{props.profile!.email}</div>
+            <div class="flex items-start gap-2">
+              <span class="shrink-0">UID：</span>
+              <span class="break-all break-words leading-relaxed max-w-full">
+                {props.profile!.username}
+              </span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="shrink-0">邮箱：</span>
+              <span class="break-all break-words leading-relaxed max-w-full">
+                {props.profile!.email}
+              </span>
+            </div>
           </div>
         </div>
       </Show>
