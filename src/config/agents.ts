@@ -44,8 +44,8 @@ export const agents: Agent[] = [
   // },
   {
     id: 'agent-one',
-    title: 'Agent模式（实验性功能）',
-    description: 'Agent智能体，根据输入内容自行决定评审修改文件或回答问题',
+    title: '多功能模式（可修改文档）',
+    description: '多功能智能体，根据输入内容自行决定评审修改文件或回答问题',
     icon: IoCubeOutline,
     apiPath: '/agents/agent-one',
   }
