@@ -3,6 +3,7 @@
 import type { Agent } from '../types/agent';
 import { FiFolder } from 'solid-icons/fi';
 import { IoCubeOutline } from 'solid-icons/io'
+import { RiDevelopmentGitRepositoryLine } from 'solid-icons/ri'
 
 /**
  * 预定义的 Agent 列表
@@ -48,6 +49,13 @@ export const agents: Agent[] = [
     description: '多功能智能体，根据输入内容自行决定评审修改文件或回答问题',
     icon: IoCubeOutline,
     apiPath: '/agents/agent-one',
+  },
+  {
+    id: 'ops-agent',
+    title: '维保问答',
+    description: '维保问答，用于维保相关问题的问答',
+    icon: RiDevelopmentGitRepositoryLine,
+    apiPath: '/agents/ops-agent',
   }
 ];
 

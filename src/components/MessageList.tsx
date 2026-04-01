@@ -92,7 +92,7 @@ const MessageList: Component<MessageListProps> = (props) => {
       <div class="w-full max-w-[960px] mx-auto">
         <Show when={isContextTruncated()}>
           <div class="text-center text-sm text-[rgb(var(--color-text-tertiary))] mb-4 py-2 bg-[rgb(var(--color-bg-tertiary))] rounded-lg">
-            上下文已达到上限，仅显示最近{MAX_CONTEXT_LENGTH}条消息
+            上下文已达到上限，仅显示最近{MAX_CONTEXT_LENGTH}条消息，请使用【清空会话】功能以继续对话。
           </div>
         </Show>
         <For each={currentMessages()}>

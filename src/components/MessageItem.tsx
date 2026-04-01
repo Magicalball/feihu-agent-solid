@@ -31,6 +31,7 @@ interface MessageItemProps {
   readonly?: boolean;
   onShareSession?: (targetAssistantMessageId: string) => void;
   onClearSession?: () => void;
+  hideShareAction?: boolean;
 }
 
 const MessageItem: Component<MessageItemProps> = (props) => {
@@ -287,34 +288,36 @@ const MessageItem: Component<MessageItemProps> = (props) => {
               </div>
             </div>
 
-            {/* 分享会话 */}
-            <div class="relative group">
-              <button
-                type="button"
-                onClick={() => props.onShareSession?.(props.message.id)}
-                disabled={!quickActionsEnabled()}
-                aria-label="分享会话"
-                class="inline-flex items-center justify-center w-8 h-8 rounded-full
-                       hover:bg-[rgb(var(--color-bg-tertiary))]
-                       text-[rgb(var(--color-text-secondary))]
-                       hover:text-[rgb(var(--color-text-primary))]
-                       transition-colors duration-(--transition-fast)
-                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FiShare2 class="w-4 h-4" />
-              </button>
-              <div
-                class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
-                       px-2 py-1 rounded-md text-xs
-                       bg-black/90 text-white
-                       shadow-lg
-                       opacity-0 group-hover:opacity-100
-                       transition-opacity duration-(--transition-fast)
-                       whitespace-nowrap z-10"
-              >
-                分享会话
+            {/* 分享会话（可在实验工坊中隐藏） */}
+            <Show when={!props.hideShareAction}>
+              <div class="relative group">
+                <button
+                  type="button"
+                  onClick={() => props.onShareSession?.(props.message.id)}
+                  disabled={!quickActionsEnabled()}
+                  aria-label="分享会话"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded-full
+                         hover:bg-[rgb(var(--color-bg-tertiary))]
+                         text-[rgb(var(--color-text-secondary))]
+                         hover:text-[rgb(var(--color-text-primary))]
+                         transition-colors duration-(--transition-fast)
+                         cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <FiShare2 class="w-4 h-4" />
+                </button>
+                <div
+                  class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                         px-2 py-1 rounded-md text-xs
+                         bg-black/90 text-white
+                         shadow-lg
+                         opacity-0 group-hover:opacity-100
+                         transition-opacity duration-(--transition-fast)
+                         whitespace-nowrap z-10"
+                >
+                  分享会话
+                </div>
               </div>
-            </div>
+            </Show>
 
             {/* 清空会话 */}
             <div class="relative group">
