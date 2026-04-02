@@ -52,8 +52,8 @@ export const agents: Agent[] = [
   },
   {
     id: 'ops-agent',
-    title: '维保问答',
-    description: '维保问答，用于维保相关问题的问答',
+    title: '维保问答(测试版)',
+    description: '测试开发中，维保问答，用于维保相关问题的问答',
     icon: RiDevelopmentGitRepositoryLine,
     apiPath: '/agents/ops-agent',
   }
